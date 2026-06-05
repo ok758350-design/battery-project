@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>배터리 상태 추정 | Battery State Estimation Research</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100;300;400;500;600;700;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#000;--surface:#0a0a0a;--surface2:#141414;--surface3:#1f1f1f;
+  --border:rgba(255,255,255,.08);--border-strong:rgba(255,255,255,.15);
+  --text:#fff;--text-dim:rgba(255,255,255,.7);--text-muted:rgba(255,255,255,.45);
+  --accent:#3b82f6;--accent2:#06b6d4;--danger:#ef4444;--good:#34d399;--warn:#fbbf24;
+  --mono:'Space Grotesk',ui-monospace,monospace;
+}
+html{scroll-behavior:smooth}
+body{font-family:'Noto Sans KR','Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);font-weight:400;overflow-x:hidden;line-height:1.6}
+
+.topnav{position:fixed;top:0;left:0;right:0;z-index:1000;padding:16px 40px;display:flex;align-items:center;justify-content:space-between;transition:.3s;background:transparent}
+.topnav.scrolled{background:rgba(0,0,0,.72);backdrop-filter:blur(20px);border-bottom:1px solid var(--border)}
+.topnav .logo{font-weight:700;letter-spacing:6px;font-size:14px;font-family:var(--mono)}
+.topnav .menu{display:flex;gap:26px}
+.topnav .menu a{color:#fff;text-decoration:none;font-size:14px;font-weight:500;padding:6px 12px;border-radius:6px;transition:.2s}
+.topnav .menu a:hover{background:rgba(255,255,255,.1)}
+.topnav .icons span{font-size:12px;color:var(--text-dim)}
+
+.hero{position:relative;height:100vh;width:100%;overflow:hidden;background:radial-gradient(ellipse at center,#11182e 0%,#0a0a15 50%,#000 100%)}
+.hero canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.hero-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3) 0%,transparent 30%,transparent 64%,rgba(0,0,0,.88) 100%);pointer-events:none;z-index:2}
+.hero-content{position:absolute;top:13%;left:0;right:0;text-align:center;z-index:3;padding:0 20px;pointer-events:none}
+.hero-badge{display:inline-block;padding:6px 16px;border-radius:100px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(10px);font-size:12px;letter-spacing:2px;margin-bottom:20px;font-family:var(--mono);animation:fadeDown 1s ease}
+.hero h1{font-size:clamp(44px,7vw,84px);font-weight:500;letter-spacing:-1px;animation:fadeDown 1s ease .2s both}
+.hero .sub{font-size:16px;color:var(--text-dim);margin-top:12px;letter-spacing:.5px;font-family:var(--mono);animation:fadeDown 1s ease .4s both}
+.hero .author{margin-top:14px;font-size:13px;color:var(--text-muted);letter-spacing:1px;animation:fadeDown 1s ease .55s both}
+.hero .author b{color:var(--text-dim);font-weight:600}
+.cover-meta{margin-top:22px;display:inline-flex;flex-direction:column;gap:8px;padding:18px 26px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(10px);animation:fadeDown 1s ease .55s both}
+.cover-row{display:flex;align-items:center;gap:14px;font-size:13.5px}
+.cover-row .ck{min-width:62px;text-align:right;font-size:11px;letter-spacing:2px;color:var(--accent2);font-family:var(--mono);font-weight:600}
+.cover-row .cv{color:var(--text);font-weight:500}
+.hero-btns{position:absolute;bottom:15%;left:0;right:0;display:flex;gap:14px;justify-content:center;z-index:3;flex-wrap:wrap;padding:0 20px}
+.hero-btns a{pointer-events:auto;display:inline-block;min-width:220px;padding:13px 32px;border-radius:14px;text-decoration:none;font-size:14px;font-weight:600;text-align:center;transition:.2s;animation:fadeUp 1s ease .65s both}
+.btn-primary{background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff}
+.btn-primary:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.btn-outline{background:rgba(244,244,244,.12);color:#fff;border:1px solid var(--border-strong);backdrop-filter:blur(10px)}
+.btn-outline:hover{background:rgba(255,255,255,.2)}
+.hero-scroll{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);z-index:3;color:var(--text-muted);font-size:11px;letter-spacing:3px;font-family:var(--mono);animation:bounce 2s infinite}
+
+.stats-bar{background:#000;padding:54px 40px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.stats-grid{max-width:1400px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:40px;text-align:center}
+.stat-item .num{font-size:52px;font-weight:200;background:linear-gradient(135deg,#fff,#7a8aa3);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1;font-family:var(--mono)}
+.stat-item .label{font-size:12px;color:var(--text-muted);letter-spacing:2px;margin-top:8px;text-transform:uppercase}
+
+.section-label{display:inline-block;color:var(--accent);font-size:12px;letter-spacing:3px;margin-bottom:12px;font-family:var(--mono)}
+.section-head{max-width:1400px;margin:0 auto 52px;text-align:center}
+.section-head h2{font-size:clamp(30px,4vw,50px);font-weight:500;letter-spacing:-1px;margin-bottom:12px}
+.section-head p{color:var(--text-dim);max-width:660px;margin:auto;font-size:15px}
+
+.glossary{padding:92px 40px;background:#000}
+.gloss-grid{max-width:1400px;margin:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.gloss-card{background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:24px;transition:.3s}
+.gloss-card:hover{border-color:var(--border-strong);transform:translateY(-3px)}
+.gloss-card .ic{font-size:24px;margin-bottom:10px}
+.gloss-card .en{color:var(--accent2);font-size:11px;font-weight:600;letter-spacing:1px;font-family:var(--mono)}
+.gloss-card h4{font-size:16px;font-weight:600;margin:4px 0 8px}
+.gloss-card p{font-size:13px;color:var(--text-dim);line-height:1.7}
+
+.chapters{padding:92px 40px;background:#0a0a0a}
+.chapters-grid{max-width:1400px;margin:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
+.ch-card{position:relative;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:30px 26px;cursor:pointer;transition:.4s cubic-bezier(.4,0,.2,1);overflow:hidden;min-height:210px;display:flex;flex-direction:column;justify-content:space-between}
+.ch-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));transform:scaleX(0);transform-origin:left;transition:.4s}
+.ch-card:hover{border-color:var(--border-strong);transform:translateY(-3px);background:var(--surface3)}
+.ch-card:hover::before{transform:scaleX(1)}
+.ch-card-top{display:flex;justify-content:space-between;align-items:flex-start}
+.ch-num{font-size:11px;color:var(--accent);font-weight:600;letter-spacing:2px;font-family:var(--mono)}
+.ch-arrow{color:var(--text-muted);transition:.3s}
+.ch-card:hover .ch-arrow{color:var(--accent);transform:translate(3px,-3px)}
+.ch-card h3{font-size:19px;font-weight:600;margin:14px 0 8px;line-height:1.35}
+.ch-desc{font-size:13px;color:var(--text-dim);line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ch-footer{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
+.ch-tag{font-size:11px;color:var(--text-muted);padding:4px 10px;border:1px solid var(--border);border-radius:100px}
+.ch-count{font-size:11px;color:var(--accent2);font-weight:600}
+
+.modal-overlay{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.8);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:24px}
+.modal-overlay.show{display:flex}
+.modal{background:#0c0c12;border:1px solid var(--border-strong);border-radius:24px;max-width:760px;width:100%;max-height:85vh;overflow-y:auto;padding:36px}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+.modal-head .m-num{font-size:12px;color:var(--accent);letter-spacing:2px;font-family:var(--mono)}
+.modal-head h3{font-size:26px;font-weight:600;margin-top:6px}
+.modal-close{background:rgba(255,255,255,.08);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer;flex-shrink:0;transition:.2s}
+.modal-close:hover{background:rgba(255,255,255,.18)}
+.modal .m-desc{color:var(--text-dim);font-size:14px;margin:6px 0 22px;line-height:1.7}
+.ref-item{display:block;text-decoration:none;color:inherit;background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:12px;transition:.25s}
+.ref-item:hover{border-color:var(--accent);background:var(--surface3);transform:translateX(4px)}
+.ref-type{display:inline-block;font-size:10px;font-weight:600;letter-spacing:1px;padding:3px 9px;border-radius:6px;margin-bottom:8px;text-transform:uppercase;font-family:var(--mono)}
+.rt-paper{background:rgba(59,130,246,.15);color:#60a5fa}
+.rt-book{background:rgba(52,211,153,.15);color:#34d399}
+.rt-tool{background:rgba(251,191,36,.15);color:#fbbf24}
+.rt-news,.rt-report{background:rgba(168,85,247,.15);color:#c084fc}
+.ref-item h5{font-size:15px;font-weight:600;line-height:1.45;margin-bottom:4px}
+.ref-item .ref-auth{font-size:12px;color:var(--text-muted);margin-bottom:6px}
+.ref-item .ref-d{font-size:12.5px;color:var(--text-dim);line-height:1.6}
+.ref-item .ref-go{display:inline-block;margin-top:10px;font-size:12px;color:var(--accent);font-weight:600}
+
+.simulator{padding:92px 40px;background:#000}
+.sim-shell{max-width:1280px;margin:auto;background:linear-gradient(180deg,#0c1626,#0a0f1c);border:1px solid var(--border);border-radius:24px;padding:32px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.sim-tabs{display:flex;gap:8px;margin:18px 0 20px;flex-wrap:wrap}
+.sim-tab{background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--text-dim);padding:9px 16px;border-radius:10px;font-size:13px;cursor:pointer;font-weight:600;transition:.2s}
+.sim-tab.active{background:#fff;color:#0a0f1c;border-color:#fff}
+.sim-grid{display:grid;grid-template-columns:1fr 300px;gap:20px}
+.sim-canvas-wrap{background:#070d18;border:1px solid var(--border);border-radius:16px;padding:14px;height:340px;position:relative}
+.sim-canvas-wrap canvas{max-height:100%!important}
+.sim-controls{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:16px;padding:18px;font-size:13px}
+.sim-controls h5{font-size:11px;letter-spacing:2px;color:var(--accent2);font-weight:700;margin-bottom:14px;font-family:var(--mono)}
+.ctl{margin-bottom:13px}
+.ctl label{display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim);margin-bottom:5px}
+.ctl label b{color:#fff;font-family:var(--mono)}
+.ctl input[type=range]{width:100%;accent-color:var(--accent2)}
+.btn-row{display:flex;gap:8px;margin-top:10px}
+.sim-btn{flex:1;padding:10px;border-radius:10px;border:none;cursor:pointer;font-weight:700;font-size:13px;transition:.2s}
+.sim-btn-run{background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff}
+.sim-btn-run:hover{filter:brightness(1.12)}
+.sim-btn-reset{background:rgba(255,255,255,.08);color:#fff;border:1px solid var(--border)}
+.metric{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12.5px}
+.metric:last-child{border:0}
+.metric b{font-family:var(--mono);font-weight:600}
+.m-true b{color:var(--good)}.m-ekf b{color:#7cc4ff}.m-spkf b{color:#ffb86b}.m-rmse-e b{color:#7cc4ff}.m-rmse-s b{color:#ffb86b}
+.sim-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-dim);margin-top:14px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+
+.howto{max-width:1280px;margin:24px auto 0;display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+.howto-card{background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:26px}
+.howto-card h4{font-size:16px;font-weight:600;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.howto-card .lead{font-size:13px;color:var(--text-muted);margin-bottom:16px}
+.howto-table{width:100%;border-collapse:collapse;font-size:13px}
+.howto-table th{text-align:left;font-size:11px;letter-spacing:1px;color:var(--accent2);font-weight:600;padding:8px 8px;border-bottom:1px solid var(--border);font-family:var(--mono)}
+.howto-table td{padding:11px 8px;border-bottom:1px solid var(--border);color:var(--text-dim);vertical-align:top}
+.howto-table td:first-child{color:#fff;font-weight:600;white-space:nowrap}
+.howto-table tr:last-child td{border-bottom:0}
+.arrow-cell{color:var(--accent);font-family:var(--mono)}
+.observe li{font-size:13px;color:var(--text-dim);margin-bottom:12px;list-style:none;padding-left:22px;position:relative;line-height:1.6}
+.observe li::before{content:'▸';position:absolute;left:0;color:var(--accent2)}
+.observe li b{color:#fff}
+
+.validation{padding:92px 40px;background:#0a0a0a}
+.val-grid{max-width:1280px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.val-card{background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:26px;transition:.3s}
+.val-card:hover{border-color:var(--border-strong)}
+.val-num{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;margin-bottom:14px;font-family:var(--mono)}
+.val-card h4{font-size:16px;font-weight:600;margin-bottom:6px}
+.val-card .vp{font-size:13px;color:var(--text-dim);line-height:1.7;margin-bottom:12px}
+.val-formula{background:#070d18;border:1px solid var(--border);border-radius:12px;padding:16px 12px;text-align:center;overflow-x:auto;color:#e8eefc}
+.val-pass{font-size:12px;color:var(--good);margin-top:12px;font-weight:600}
+.val-pass.warn{color:var(--warn)}
+.model-note{max-width:1280px;margin:22px auto 0;background:linear-gradient(135deg,rgba(37,99,235,.08),rgba(6,182,212,.05));border:1px solid var(--border);border-radius:16px;padding:24px 28px;font-size:13.5px;color:var(--text-dim);line-height:1.95}
+.model-note b{color:#fff}
+.kalman-box{max-width:1280px;margin:22px auto 0;background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:28px 32px}
+.kalman-box h4{font-size:16px;font-weight:600;margin-bottom:6px}
+.kalman-box .ksub{font-size:12.5px;color:var(--text-muted);margin-bottom:16px}
+.keq{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.keq-item{background:#070d18;border:1px solid var(--border);border-radius:12px;padding:18px 16px}
+.keq-item .keq-label{font-size:11px;color:var(--accent2);letter-spacing:1px;margin-bottom:10px;font-family:var(--mono)}
+.keq-item .keq-math{text-align:center;overflow-x:auto;color:#e8eefc}
+
+.news-section{padding:92px 40px;background:#000}
+.news-head-row{max-width:1400px;margin:0 auto 26px;display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:20px}
+.news-head-row .title-group .label{color:var(--danger);font-size:12px;letter-spacing:3px;margin-bottom:8px;display:inline-flex;align-items:center;gap:6px;font-family:var(--mono)}
+.news-head-row .title-group .label::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--danger);animation:blink 1.5s infinite}
+.news-head-row .title-group h2{font-size:clamp(30px,4vw,46px);font-weight:500;letter-spacing:-1px}
+.news-control{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.live-badge{font-size:12px;font-weight:600;padding:7px 13px;border-radius:100px;border:1px solid var(--border);background:var(--surface2);display:inline-flex;align-items:center;gap:7px}
+.live-badge .ld{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.live-badge.on .ld{background:var(--good);animation:blink 1.2s infinite}
+.live-clock{font-family:var(--mono);font-size:12px;color:var(--text-dim)}
+.refresh-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text-dim);padding:8px 14px;border-radius:10px;font-size:12.5px;cursor:pointer;font-weight:600;transition:.2s}
+.refresh-btn:hover{border-color:var(--accent);color:#fff}
+.ticker{max-width:1400px;margin:0 auto 30px;background:linear-gradient(90deg,rgba(239,68,68,.12),transparent);border:1px solid var(--border);border-left:3px solid var(--danger);border-radius:10px;padding:12px 18px;display:flex;align-items:center;gap:14px;overflow:hidden}
+.ticker .tk-tag{font-size:11px;font-weight:700;color:var(--danger);letter-spacing:1px;font-family:var(--mono);white-space:nowrap}
+.ticker .tk-text{font-size:13.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s}
+.month-group{max-width:1400px;margin:0 auto 14px}
+.month-head{font-size:15px;font-weight:600;color:var(--text);margin:30px 0 16px;display:flex;align-items:center;gap:12px}
+.month-head::after{content:'';flex:1;height:1px;background:var(--border)}
+.month-head .cnt{font-size:11px;color:var(--text-muted);font-weight:400;font-family:var(--mono)}
+.news-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px}
+.news-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;transition:.3s;cursor:pointer;display:flex;flex-direction:column}
+.news-card:hover{border-color:var(--border-strong);transform:translateY(-3px);background:var(--surface2)}
+.news-card.is-live{border-color:rgba(52,211,153,.4)}
+.news-thumb{width:100%;height:160px;flex-shrink:0;position:relative;overflow:hidden;background:#111}
+.news-thumb img{width:100%;height:100%;object-fit:cover;transition:.6s;display:block}
+.news-card:hover .news-thumb img{transform:scale(1.06)}
+.news-thumb .thumb-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px}
+.news-live-tag{position:absolute;top:10px;left:10px;font-size:10px;font-weight:700;background:var(--good);color:#062;padding:3px 8px;border-radius:6px;letter-spacing:.5px}
+.news-text{flex:1;min-width:0;padding:20px 22px 22px}
+.news-date{font-size:11px;color:var(--danger);font-weight:600;letter-spacing:.5px;margin-bottom:9px;font-family:var(--mono)}
+.news-card h4{font-size:15.5px;font-weight:600;line-height:1.5;margin-bottom:9px}
+.news-desc{font-size:12.5px;color:var(--text-dim);line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.news-link{display:inline-block;margin-top:13px;font-size:12px;color:var(--accent);font-weight:600}
+.news-card:hover .news-link{color:var(--accent2)}
+.news-note{max-width:1400px;margin:24px auto 0;font-size:12px;color:var(--text-muted);line-height:1.7}
+
+.memo-section{padding:92px 40px;background:#0a0a0a}
+.memo-wrap{max-width:900px;margin:auto;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:32px}
+.memo-wrap h3{font-size:20px;font-weight:600;margin-bottom:6px}
+.memo-wrap p{color:var(--text-muted);font-size:13px;margin-bottom:16px}
+#memo{width:100%;min-height:150px;background:#070d18;border:1px solid var(--border);border-radius:12px;padding:16px;color:#fff;font-family:inherit;font-size:14px;resize:vertical}
+.memo-btns{display:flex;gap:10px;margin-top:14px}
+.memo-btns button{padding:10px 18px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.05);color:#fff;font-size:13px;cursor:pointer;font-weight:600;transition:.2s}
+.memo-btns button.save{background:linear-gradient(135deg,#2563eb,#06b6d4);border:none}
+
+footer{border-top:1px solid var(--border);padding:40px;color:var(--text-muted);font-size:13px}
+.f-grid{max-width:1400px;margin:auto;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;align-items:center}
+.f-author{color:var(--text-dim)}
+.f-author b{color:#fff;font-weight:600}
+
+@keyframes fadeDown{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes bounce{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,8px)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#0a0a0a}
+::-webkit-scrollbar-thumb{background:#333;border-radius:4px}::-webkit-scrollbar-thumb:hover{background:#555}
+
+@media(max-width:900px){
+  .topnav{padding:14px 20px}.topnav .menu{display:none}
+  .glossary,.chapters,.simulator,.validation,.news-section,.memo-section,.sox,.algomap,.types,.quiz{padding:60px 20px}
+  .sim-grid,.howto,.val-grid{grid-template-columns:1fr}
+  .cover-row{font-size:12px}.cover-row .ck{min-width:54px}
+}
+
+/* ===== 5대 상태 지표(SOx) ===== */
+.sox{padding:92px 40px;background:#0a0a0a}
+.sox-grid{max-width:1400px;margin:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
+.sox-card{background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:24px;transition:.3s;display:flex;flex-direction:column}
+.sox-card:hover{border-color:var(--border-strong);transform:translateY(-3px)}
+.sox-top{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.sox-tag{font-family:var(--mono);font-weight:700;font-size:23px;color:var(--accent)}
+.sox-en{font-size:11px;color:var(--text-muted);letter-spacing:1px;font-family:var(--mono)}
+.sox-desc{font-size:13px;color:var(--text-dim);line-height:1.7;margin-bottom:12px}
+.sox-formula{background:#070d18;border:1px solid var(--border);border-radius:10px;padding:13px 10px;text-align:center;color:#e8eefc;margin-bottom:12px;overflow-x:auto;font-size:14px}
+.sox-meta{font-size:12.5px;color:var(--text-dim);line-height:1.65;margin-top:auto;padding-top:10px}
+.sox-meta+.sox-meta{padding-top:8px}
+.sox-meta b{color:var(--accent2);font-weight:600;display:block;margin-bottom:3px;font-size:10px;letter-spacing:1.5px;font-family:var(--mono)}
+
+/* ===== 알고리즘 지형도 ===== */
+.algomap{padding:92px 40px;background:#000}
+.algo-wrap{max-width:1280px;margin:auto}
+.algo-tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:22px}
+.algo-tab{background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--text-dim);padding:9px 16px;border-radius:10px;font-size:13px;cursor:pointer;font-weight:600;transition:.2s}
+.algo-tab:hover{border-color:var(--border-strong);color:#fff}
+.algo-tab.active{background:#fff;color:#0a0f1c;border-color:#fff}
+.algo-panel{display:none;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.algo-panel.active{display:grid;animation:fadeUp .4s ease}
+.algo-card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:20px;transition:.3s}
+.algo-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.algo-card h4{font-size:15px;font-weight:700;color:#fff;margin-bottom:6px;font-family:var(--mono)}
+.algo-card p{font-size:12.5px;color:var(--text-dim);line-height:1.65}
+
+/* ===== 배터리 종류 ===== */
+.types{padding:92px 40px;background:#0a0a0a}
+.types-grid{max-width:1280px;margin:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.type-card{display:flex;gap:16px;align-items:flex-start;background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:22px;transition:.3s}
+.type-card:hover{border-color:var(--border-strong);transform:translateY(-3px)}
+.type-badge{flex-shrink:0;font-family:var(--mono);font-weight:700;font-size:13px;padding:7px 11px;border-radius:9px;letter-spacing:.5px}
+.tb-green{background:rgba(52,211,153,.15);color:#34d399}
+.tb-blue{background:rgba(59,130,246,.15);color:#60a5fa}
+.tb-purple{background:rgba(168,85,247,.15);color:#c084fc}
+.tb-yellow{background:rgba(251,191,36,.15);color:#fbbf24}
+.tb-red{background:rgba(239,68,68,.15);color:#f87171}
+.type-card h4{font-size:15px;font-weight:600;color:#fff;margin-bottom:5px}
+.type-card p{font-size:12.5px;color:var(--text-dim);line-height:1.65}
+
+/* ===== 퀴즈 ===== */
+.quiz{padding:92px 40px;background:#000}
+.quiz-wrap{max-width:900px;margin:auto;display:flex;flex-direction:column;gap:14px}
+.quiz-card{background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:22px 24px}
+.quiz-q{font-size:15px;font-weight:600;color:#fff;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+.quiz-num{flex-shrink:0;width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700;font-family:var(--mono)}
+.quiz-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quiz-opt{text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--text-dim);padding:11px 14px;border-radius:10px;font-size:13px;cursor:pointer;transition:.2s;font-family:inherit}
+.quiz-opt:hover:not(:disabled){border-color:var(--border-strong);color:#fff}
+.quiz-opt:disabled{cursor:default}
+.quiz-opt.correct{background:rgba(52,211,153,.16);border-color:var(--good);color:#fff}
+.quiz-opt.wrong{background:rgba(239,68,68,.16);border-color:var(--danger);color:#fff}
+.quiz-exp{margin-top:12px;font-size:12.5px;line-height:1.7;padding:12px 14px;border-radius:10px;background:#070d18;border:1px solid var(--border)}
+.quiz-exp.ok{color:var(--good)}.quiz-exp.ng{color:var(--warn)}
+.quiz-score{max-width:900px;margin:0 auto 22px;text-align:center;font-family:var(--mono);font-size:14px;color:var(--text-dim)}
+.quiz-score b{color:var(--accent);font-size:20px}
+@media(max-width:560px){.quiz-opts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<nav class="topnav" id="topnav">
+  <div class="logo">BATTERY</div>
+  <div class="menu">
+    <a href="#glossary">개념</a><a href="#sox">지표</a><a href="#chapters">챕터</a><a href="#simulator">시뮬레이터</a>
+    <a href="#validation">검증</a><a href="#algomap">알고리즘</a><a href="#types">종류</a><a href="#news">뉴스</a><a href="#quiz">퀴즈</a><a href="#memo">메모</a>
+  </div>
+  <div class="icons"><span>🔋 EKF · SPKF · BMS</span></div>
+</nav>
+
+<section class="hero">
+  <canvas id="heroCanvas"></canvas>
+  <div class="hero-overlay"></div>
+  <div class="hero-content">
+    <div class="hero-badge">PROJECT LAB · BATTERY STATE ESTIMATION · 2026</div>
+    <h1>배터리 상태 추정</h1>
+    <div class="sub">State of Charge · Kalman Filter (EKF · SPKF) · BMS Research</div>
+    <div class="cover-meta">
+      <div class="cover-row"><span class="ck">과목명</span><span class="cv">프로젝트 LAB</span></div>
+      <div class="cover-row"><span class="ck">담당교수</span><span class="cv">김영철 교수님</span></div>
+      <div class="cover-row"><span class="ck">학과</span><span class="cv">기계공학과</span></div>
+      <div class="cover-row"><span class="ck">팀원</span><span class="cv">2201497 이준엽 &nbsp;·&nbsp; 2201525 한경록</span></div>
+    </div>
+  </div>
+  <div class="hero-btns">
+    <a href="#chapters" class="btn-primary">챕터 둘러보기</a>
+    <a href="#simulator" class="btn-outline">시뮬레이터 실행 →</a>
+  </div>
+  <div class="hero-scroll">SCROLL</div>
+</section>
+
+<section class="stats-bar">
+  <div class="stats-grid">
+    <div class="stat-item"><div class="num">16</div><div class="label">챕터</div></div>
+    <div class="stat-item"><div class="num" id="refCount">84</div><div class="label">참고자료 링크</div></div>
+    <div class="stat-item"><div class="num" id="newsCount">16</div><div class="label">최신 뉴스</div></div>
+    <div class="stat-item"><div class="num">2026</div><div class="label">업데이트</div></div>
+  </div>
+</section>
+
+<section class="glossary" id="glossary">
+  <div class="section-head">
+    <div class="section-label">KEY CONCEPTS</div><h2>핵심 개념 & 용어</h2>
+    <p>배터리 상태 추정을 이해하기 위한 필수 용어를 정리했습니다.</p>
+  </div>
+  <div class="gloss-grid">
+    <div class="gloss-card"><div class="ic">🔋</div><div class="en">STATE OF CHARGE</div><h4>SoC · 충전 상태</h4><p>배터리에 남은 에너지 비율. 0%=방전, 100%=완충. 직접 측정 불가, 알고리즘으로 추정.</p></div>
+    <div class="gloss-card"><div class="ic">⚡</div><div class="en">STATE OF HEALTH</div><h4>SoH · 건강 상태</h4><p>새 배터리 대비 현재 최대 용량. 80% 이하 시 교체 권장.</p></div>
+    <div class="gloss-card"><div class="ic">📊</div><div class="en">KALMAN FILTER</div><h4>칼만 필터</h4><p>센서 측정값과 모델을 결합해 최적 상태 추정. 예측→보정 반복.</p></div>
+    <div class="gloss-card"><div class="ic">🔄</div><div class="en">EXTENDED KF</div><h4>EKF · 확장 칼만 필터</h4><p>야코비안 선형화로 비선형 시스템에 적용. SoC 추정 산업 표준.</p></div>
+    <div class="gloss-card"><div class="ic">🎯</div><div class="en">SIGMA-POINT KF</div><h4>SPKF / UKF</h4><p>야코비안 없이 시그마 포인트로 비선형 함수 직접 통과. EKF보다 정확.</p></div>
+    <div class="gloss-card"><div class="ic">🏗️</div><div class="en">EQUIVALENT CIRCUIT</div><h4>ECM · 등가회로 모델</h4><p>R·C로 배터리 모델링. 1RC/2RC 일반적. BMS 실시간 추정 기반.</p></div>
+    <div class="gloss-card"><div class="ic">🧠</div><div class="en">BATTERY MGMT SYSTEM</div><h4>BMS</h4><p>SoC/SoH 추정·셀 밸런싱·보호·열관리. 전기차·ESS 안전 핵심.</p></div>
+    <div class="gloss-card"><div class="ic">🌡️</div><div class="en">OPEN CIRCUIT VOLTAGE</div><h4>OCV</h4><p>무부하 전압. SoC와 고유한 매핑. 충·방전 시 히스테리시스 발생.</p></div>
+  </div>
+</section>
+
+<section class="sox" id="sox">
+  <div class="section-head">
+    <div class="section-label">STATE INDICATORS</div><h2>배터리 5대 상태 지표 (SOx)</h2>
+    <p>BMS가 추정·관리하는 핵심 상태. 본 연구의 주제인 SoC를 중심으로 노화·출력·에너지·수명 지표가 이를 보완합니다.</p>
+  </div>
+  <div class="sox-grid">
+    <article class="sox-card">
+      <div class="sox-top"><span class="sox-tag">SOC</span><span class="sox-en">State of Charge</span></div>
+      <p class="sox-desc">현재 충전 상태(%). 배터리에 얼마나 전기가 남아있는지 알려주는 기본 지표. 직접 측정이 불가능해 알고리즘으로 추정한다.</p>
+      <div class="sox-formula">$\mathrm{SOC}(t)=\mathrm{SOC}_0-\frac{1}{C_n}\int_0^t I(\tau)\,d\tau$</div>
+      <div class="sox-meta"><b>왜 어려운가</b>전류적산(쿨롱 카운팅)이 기본이나 잡음·바이어스가 누적되어 OCV 보정·EKF 융합이 필요하다.</div>
+      <div class="sox-meta"><b>응용</b>EV 주행거리 표시, 과충전·과방전 보호</div>
+    </article>
+    <article class="sox-card">
+      <div class="sox-top"><span class="sox-tag">SOH</span><span class="sox-en">State of Health</span></div>
+      <p class="sox-desc">배터리 건강 상태. 정격 대비 현재 최대 용량의 비율로 노화를 정량화한다.</p>
+      <div class="sox-formula">$\mathrm{SOH}=\dfrac{C_{\mathrm{now}}}{C_{\mathrm{rated}}}\times 100\%$</div>
+      <div class="sox-meta"><b>왜 어려운가</b>용량·내부저항 변화를 직접 측정하기 어려워 ICA/DVA·데이터 기반 추정을 활용한다. 80% 이하를 EOL로 본다.</div>
+      <div class="sox-meta"><b>응용</b>배터리 보증, 2nd-life ESS 선별, 중고차 가치 산정</div>
+    </article>
+    <article class="sox-card">
+      <div class="sox-top"><span class="sox-tag">SOP</span><span class="sox-en">State of Power</span></div>
+      <p class="sox-desc">현재 시점에서 낼 수 있는 최대 충·방전 출력. 가속·회생제동 성능과 직결된다.</p>
+      <div class="sox-formula">$\mathrm{SOP}=V_{oc}\,I_{\max}-I^2 R_{\mathrm{int}}$</div>
+      <div class="sox-meta"><b>왜 어려운가</b>SoC·온도·SOH가 모두 영향을 주며 저온에서 급감하므로 정밀 예측이 필요하다.</div>
+      <div class="sox-meta"><b>응용</b>가속 제한, 회생제동 최적화, 급속충전 제어</div>
+    </article>
+    <article class="sox-card">
+      <div class="sox-top"><span class="sox-tag">SOE</span><span class="sox-en">State of Energy</span></div>
+      <p class="sox-desc">잔여 사용 가능 에너지(Wh). SoC×전압이 아니라 전력의 적분으로 정확히 계산한다.</p>
+      <div class="sox-formula">$\mathrm{SOE}=\int V(t)\,I(t)\,dt$</div>
+      <div class="sox-meta"><b>왜 어려운가</b>전압이 부하·SoC에 따라 변하므로 단순 환산이 아닌 적분 추정이 요구된다.</div>
+      <div class="sox-meta"><b>응용</b>주행거리 예측 정밀화, HVAC 에너지 배분</div>
+    </article>
+    <article class="sox-card">
+      <div class="sox-top"><span class="sox-tag">RUL</span><span class="sox-en">Remaining Useful Life</span></div>
+      <p class="sox-desc">수명 종료(EOL)까지 남은 사이클 수. 예지보전(PHM)의 핵심 지표다.</p>
+      <div class="sox-formula">$\mathrm{RUL}=N_{\mathrm{EOL}}-N_{\mathrm{current}}$</div>
+      <div class="sox-meta"><b>왜 어려운가</b>장기 노화 경로가 비선형이라 LSTM·Transformer·가우시안 프로세스로 불확실도까지 추정한다.</div>
+      <div class="sox-meta"><b>응용</b>교체 시점 예측, 잔존가치, ESS 유지보수 계획</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapters" id="chapters">
+  <div class="section-head">
+    <div class="section-label">CHAPTERS</div><h2>16개 챕터 · 상세 연구 자료</h2>
+    <p>각 챕터를 클릭하면 관련 논문·교재·도구의 <b>실제 원문 링크</b>가 새 탭으로 열립니다.</p>
+  </div>
+  <div class="chapters-grid" id="chaptersGrid"></div>
+</section>
+
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalBox"></div>
+</div>
+
+<section class="simulator" id="simulator">
+  <div class="section-head">
+    <div class="section-label">INTERACTIVE LAB</div><h2>실시간 SoC 추정 시뮬레이터</h2>
+    <p>방전 시나리오에서 실제 SoC와 EKF/SPKF 추정값을 실시간 비교. 슬라이더로 노이즈·부하·필터 파라미터를 조정하세요.</p>
+  </div>
+  <div class="sim-shell">
+    <div class="sim-tabs">
+      <button class="sim-tab active" data-mode="ekf">⚡ EKF SoC 추정</button>
+      <button class="sim-tab" data-mode="compare">🎯 EKF vs SPKF</button>
+      <button class="sim-tab" data-mode="pulse">🔋 펄스 부하</button>
+    </div>
+    <div class="sim-grid">
+      <div class="sim-canvas-wrap"><canvas id="socChart"></canvas></div>
+      <div class="sim-controls">
+        <h5>PARAMETERS</h5>
+        <div class="ctl"><label>방전 전류 <b id="vCur">2.0 A</b></label><input type="range" id="rCur" min="0.5" max="8" step="0.1" value="2"></div>
+        <div class="ctl"><label>측정 노이즈 σ (V) <b id="vNoise">0.030</b></label><input type="range" id="rNoise" min="0" max="0.15" step="0.005" value="0.03"></div>
+        <div class="ctl"><label>프로세스 Q <b id="vQ">1e-5</b></label><input type="range" id="rQ" min="-7" max="-2" step="0.1" value="-5"></div>
+        <div class="ctl"><label>초기 SoC 오차 <b id="vInit">10%</b></label><input type="range" id="rInit" min="0" max="40" step="1" value="10"></div>
+        <div class="ctl"><label>속도 <b id="vSpeed">1x</b></label><input type="range" id="rSpeed" min="0.5" max="4" step="0.5" value="1"></div>
+        <div class="btn-row">
+          <button class="sim-btn sim-btn-run" id="btnRun">▶ 실행</button>
+          <button class="sim-btn sim-btn-reset" id="btnReset">↺ 리셋</button>
+        </div>
+        <div style="margin-top:12px">
+          <div class="metric m-true"><span>실제 SoC</span><b id="mTrue">100.0%</b></div>
+          <div class="metric m-ekf"><span>EKF</span><b id="mEKF">90.0%</b></div>
+          <div class="metric m-spkf"><span>SPKF</span><b id="mSPKF">90.0%</b></div>
+          <div class="metric m-rmse-e"><span>EKF RMSE</span><b id="mRMSEe">0.00%</b></div>
+          <div class="metric m-rmse-s"><span>SPKF RMSE</span><b id="mRMSEs">0.00%</b></div>
+          <div class="metric"><span>경과</span><b id="mTime">0.0s</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="sim-legend">
+      <span><span class="dot" style="background:#34d399"></span>실제 SoC</span>
+      <span><span class="dot" style="background:#7cc4ff"></span>EKF</span>
+      <span><span class="dot" style="background:#ffb86b"></span>SPKF</span>
+      <span><span class="dot" style="background:#ff6b8a"></span>측정 SoC(노이즈)</span>
+    </div>
+  </div>
+
+  <div class="howto">
+    <div class="howto-card">
+      <h4>🎛️ 이렇게 조작하면 → 이렇게 됩니다</h4>
+      <p class="lead">각 슬라이더가 추정 결과에 미치는 영향</p>
+      <table class="howto-table">
+        <thead><tr><th>조작</th><th></th><th>결과</th></tr></thead>
+        <tbody>
+          <tr><td>방전 전류 ↑</td><td class="arrow-cell">→</td><td>실제 SoC가 더 빠르게 감소하고 곡선 기울기가 가팔라집니다. 방전이 빨리 끝나 시뮬레이션도 일찍 종료됩니다.</td></tr>
+          <tr><td>측정 노이즈 σ ↑</td><td class="arrow-cell">→</td><td>가우시안 측정잡음의 표준편차가 커져 분홍 점이 넓게 흩어집니다. 필터가 측정을 덜 신뢰(R=σ²↑)해 더 강하게 평활하므로 수렴은 느려지고 출력은 부드러워집니다.</td></tr>
+          <tr><td>프로세스 Q ↑</td><td class="arrow-cell">→</td><td>필터가 모델보다 <b>측정을 더 신뢰</b>합니다. 변화에 빠르게 반응하지만 노이즈에 민감해져 추정선이 떨립니다.</td></tr>
+          <tr><td>프로세스 Q ↓</td><td class="arrow-cell">→</td><td>필터가 <b>모델을 더 신뢰</b>합니다. 출력은 매끄럽지만 초기 오차 회복에 시간이 더 걸립니다.</td></tr>
+          <tr><td>초기 SoC 오차 ↑</td><td class="arrow-cell">→</td><td>추정 시작점이 실제값에서 멀어집니다. 초기 공분산 P₀=(오차)²도 함께 커져 빠르게 보정하지만 초반 RMSE가 큽니다.</td></tr>
+          <tr><td>속도</td><td class="arrow-cell">→</td><td>물리는 그대로 두고 화면 재생 속도만 바꿉니다(알고리즘 결과 불변).</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="howto-card">
+      <h4>🔎 무엇을 관찰하나요</h4>
+      <p class="lead">실험할 때 집중해서 볼 지점</p>
+      <ul class="observe">
+        <li><b>수렴</b> — 파랑(EKF)·주황(SPKF) 선이 초록(실제) 선에 얼마나 빨리 달라붙는지.</li>
+        <li><b>EKF vs SPKF</b> — 사이드바의 두 RMSE를 직접 비교하세요. OCV 곡률이 큰 저(低)SoC 구간일수록 SPKF가 선형화 오차가 없어 유리합니다.</li>
+        <li><b>RMSE</b> — 실시간 누적 오차. 작을수록 좋고, 보통 <b>2% 미만</b>이면 BMS 적용 가능.</li>
+        <li><b>새너티 체크</b> — 노이즈 σ를 0으로 두면 두 RMSE가 모두 0%로 수렴해야 합니다. 안 그러면 모델·튜닝 문제입니다.</li>
+        <li><b>펄스 부하</b> — '펄스' 탭은 큰 전류 부하로 비선형 OCV 구간을 자극해 필터 추종성을 시험합니다.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="validation" id="validation">
+  <div class="section-head">
+    <div class="section-label">VALIDATION</div><h2>이 시뮬레이션의 검증 방법</h2>
+    <p>알고리즘 출력은 단일 값으로 판단하지 않습니다. 다음 3단계 통계 검증으로 추정 신뢰도를 확정합니다.</p>
+  </div>
+  <div class="val-grid">
+    <div class="val-card">
+      <div class="val-num">1</div><h4>RMSE 정량 평가</h4>
+      <p class="vp">추정 SoC와 실제 SoC의 차이를 누적 제곱평균제곱근으로 계산합니다. EKF·SPKF 각각 사이드바에 실시간 표시됩니다.</p>
+      <div class="val-formula">$$\mathrm{RMSE}=\sqrt{\tfrac{1}{N}\sum_{k=1}^{N}\bigl(\hat{s}_k-s_k\bigr)^2}$$</div>
+      <div class="val-pass">✓ 합격 기준: RMSE &lt; 2% → BMS 적용 가능</div>
+    </div>
+    <div class="val-card">
+      <div class="val-num">2</div><h4>잔차 백색성 (Whiteness)</h4>
+      <p class="vp">측정 잔차(혁신)가 평균 0이고 시간 상관(자기상관)이 없는 백색잡음이어야 합니다. 패턴이 남으면 모델·공분산을 재조정합니다.</p>
+      <div class="val-formula">$$r_k=z_k-h(\hat{x}_k^{-}),\quad \mathbb{E}[r_k]=0$$</div>
+      <div class="val-pass warn">⚠ 자기상관이 보이면 → Q, R 또는 모델 재튜닝</div>
+    </div>
+    <div class="val-card">
+      <div class="val-num">3</div><h4>NIS 일관성 검정</h4>
+      <p class="vp">정규화 혁신 제곱(NIS)이 카이제곱 분포를 따르는지 검정합니다. 95% 신뢰구간을 벗어나면 필터 분산이 잘못 설정된 것입니다.</p>
+      <div class="val-formula">$$\epsilon_k=r_k^{\top}S_k^{-1}r_k\;\sim\;\chi^2(n),\;\; S_k=H_kP_k^{-}H_k^{\top}+R$$</div>
+      <div class="val-pass">✓ 95% CI 이내 → 필터 일관성 확보</div>
+    </div>
+  </div>
+
+  <div class="kalman-box">
+    <h4>📐 EKF 방정식 (예측 → 보정)</h4>
+    <div class="ksub">상태 = SoC, 프로세스는 쿨롱 카운팅(선형, F=1), 측정은 비선형 OCV(s).</div>
+    <div class="keq">
+      <div class="keq-item"><div class="keq-label">① 상태 예측</div><div class="keq-math">$$\hat{s}_k^{-}=\hat{s}_{k-1}-\frac{I_k\,\Delta t}{C_{\!n}}$$</div></div>
+      <div class="keq-item"><div class="keq-label">② 공분산 예측</div><div class="keq-math">$$P_k^{-}=P_{k-1}+Q$$</div></div>
+      <div class="keq-item"><div class="keq-label">③ 측정 야코비안</div><div class="keq-math">$$H_k=\left.\frac{\partial\,\mathrm{OCV}}{\partial s}\right|_{\hat{s}_k^{-}}$$</div></div>
+      <div class="keq-item"><div class="keq-label">④ 칼만 이득</div><div class="keq-math">$$K_k=\frac{P_k^{-}H_k}{H_k^2 P_k^{-}+R}$$</div></div>
+      <div class="keq-item"><div class="keq-label">⑤ 상태 보정</div><div class="keq-math">$$\hat{s}_k=\hat{s}_k^{-}+K_k\bigl(z_k-\mathrm{OCV}(\hat{s}_k^{-})\bigr)$$</div></div>
+      <div class="keq-item"><div class="keq-label">⑥ 공분산 보정</div><div class="keq-math">$$P_k=(1-K_k H_k)\,P_k^{-}$$</div></div>
+    </div>
+  </div>
+
+  <div class="kalman-box">
+    <h4>📐 SPKF / 무향변환(UKF) — 시그마 포인트 (n=1)</h4>
+    <div class="ksub">파라미터 α=1, β=2, κ=3−n → λ=2. 시그마 포인트 간격 √(n+λ)·√P 와 정확한 평균/공분산 가중치를 사용합니다.</div>
+    <div class="keq">
+      <div class="keq-item"><div class="keq-label">시그마 포인트</div><div class="keq-math">$$\mathcal{X}=\bigl\{\hat{s},\;\hat{s}\pm\sqrt{(n+\lambda)P}\bigr\}$$</div></div>
+      <div class="keq-item"><div class="keq-label">평균 가중치</div><div class="keq-math">$$W_m^{(0)}=\frac{\lambda}{n+\lambda},\;\;W_m^{(i)}=\frac{1}{2(n+\lambda)}$$</div></div>
+      <div class="keq-item"><div class="keq-label">공분산 가중치</div><div class="keq-math">$$W_c^{(0)}=W_m^{(0)}+(1-\alpha^2+\beta)$$</div></div>
+      <div class="keq-item"><div class="keq-label">측정 갱신</div><div class="keq-math">$$\hat{s}_k=\hat{s}_k^{-}+\frac{P_{xz}}{P_{zz}}\bigl(z_k-\bar{z}_k\bigr)$$</div></div>
+    </div>
+  </div>
+
+  <div class="model-note">
+    📌 본 시뮬레이터는 <b>1RC 등가회로 모델(ECM)</b>과 비선형 OCV–SoC 관계
+    $\mathrm{OCV}(s)=3.2+0.85\,s+0.15\sin(3s)$ 를 기반으로 합니다.
+    이때 $\dfrac{\partial\,\mathrm{OCV}}{\partial s}=0.85+0.45\cos(3s)\in[0.4,\,1.3]>0$ 로 <b>항상 양수</b>이므로 OCV–SoC가 <b>단조 증가(가역)</b>하여 관측 가능성(observability)이 보장됩니다.
+    측정잡음은 <b>분산 $R=\sigma^2$ 의 가우시안</b>으로 생성되어 필터 가정과 일치합니다(Box–Muller).
+    <b>EKF</b>는 위 ③의 야코비안 $H_k=0.85+0.45\cos(3\hat{s})$ 로 1차 선형화하여 보정하고,
+    <b>SPKF</b>는 자체 공분산으로부터 생성한 시그마 포인트를 비선형 OCV에 직접 통과시켜 평균·공분산을 복원하므로 곡률이 큰 구간에서 선형화 오차가 없습니다.
+  </div>
+</section>
+
+<section class="algomap" id="algomap">
+  <div class="section-head">
+    <div class="section-label">ALGORITHM LANDSCAPE</div><h2>상태 추정 알고리즘 지형도</h2>
+    <p>본 연구의 EKF·SPKF를 포함한 전체 추정 알고리즘 계열을 6개 패러다임으로 정리했습니다. 탭을 눌러 비교하세요.</p>
+  </div>
+  <div class="algo-wrap">
+    <div class="algo-tabs">
+      <button class="algo-tab active" data-algo="model">📐 모델 기반</button>
+      <button class="algo-tab" data-algo="ec">🔌 등가회로</button>
+      <button class="algo-tab" data-algo="echem">⚗️ 전기화학</button>
+      <button class="algo-tab" data-algo="ml">🤖 머신러닝</button>
+      <button class="algo-tab" data-algo="dl">🧠 딥러닝</button>
+      <button class="algo-tab" data-algo="hybrid">⚡ 하이브리드</button>
+    </div>
+    <div class="algo-panel active" data-algo="model">
+      <div class="algo-card"><h4>EKF</h4><p>확장 칼만 필터. 야코비안 1차 선형화로 비선형 SoC 추정. 가장 널리 쓰이는 산업 표준.</p></div>
+      <div class="algo-card"><h4>UKF / SPKF</h4><p>무향변환·시그마 포인트 기반. 야코비안 없이 강한 비선형에서 EKF보다 정확.</p></div>
+      <div class="algo-card"><h4>Particle Filter</h4><p>몬테카를로 기반. 비가우시안 잡음에 강건하나 계산량이 크다.</p></div>
+      <div class="algo-card"><h4>SMO</h4><p>슬라이딩 모드 옵저버. 모델 불확실성·파라미터 변동에 강건, 수렴이 빠르다.</p></div>
+    </div>
+    <div class="algo-panel" data-algo="ec">
+      <div class="algo-card"><h4>Rint</h4><p>내부저항 하나로 단순화. 계산이 가벼워 임베디드 BMS에 적합.</p></div>
+      <div class="algo-card"><h4>Thevenin (1RC)</h4><p>RC 한 쌍으로 분극 모사. EKF와 결합해 본 연구가 채택한 모델.</p></div>
+      <div class="algo-card"><h4>DP (2RC)</h4><p>두 RC로 단기·장기 분극 분리. 더 정교하나 계산량 증가.</p></div>
+      <div class="algo-card"><h4>GNL</h4><p>일반화 비선형 모델. 고율 충방전·온도 의존성 반영.</p></div>
+    </div>
+    <div class="algo-panel" data-algo="echem">
+      <div class="algo-card"><h4>P2D (DFN)</h4><p>Doyle–Fuller–Newman. 전극 내 확산·반응을 편미분방정식으로 기술, 가장 정확.</p></div>
+      <div class="algo-card"><h4>SPM</h4><p>단일입자모델. P2D 간소화, 저 C-rate에서 실시간 가능.</p></div>
+      <div class="algo-card"><h4>SPMe</h4><p>SPM + 전해질 동역학. 중간 C-rate까지 정확도 개선.</p></div>
+    </div>
+    <div class="algo-panel" data-algo="ml">
+      <div class="algo-card"><h4>SVM</h4><p>서포트 벡터 머신. SOH 분류·회귀, 소규모 데이터에 강점.</p></div>
+      <div class="algo-card"><h4>Random Forest</h4><p>앙상블 트리. 과적합 방지, 특성 중요도 제공.</p></div>
+      <div class="algo-card"><h4>Gaussian Process</h4><p>예측 신뢰구간(불확실도) 정량화. RUL/SOH에 유용.</p></div>
+      <div class="algo-card"><h4>ICA / DVA</h4><p>증분용량·미분전압 분석. 노화 메커니즘을 직접 진단.</p></div>
+    </div>
+    <div class="algo-panel" data-algo="dl">
+      <div class="algo-card"><h4>LSTM</h4><p>장단기 메모리. 시계열 학습으로 SoC·SoH 추정에 널리 사용.</p></div>
+      <div class="algo-card"><h4>GRU</h4><p>LSTM 경량화. 파라미터가 적어 임베디드에 유리.</p></div>
+      <div class="algo-card"><h4>CNN-LSTM</h4><p>CNN으로 로컬 패턴 추출 후 LSTM 시계열 학습, 잡음에 강건.</p></div>
+      <div class="algo-card"><h4>Transformer</h4><p>Self-Attention으로 장기 의존성 포착. 2024–2025 SOTA 다수.</p></div>
+    </div>
+    <div class="algo-panel" data-algo="hybrid">
+      <div class="algo-card"><h4>EKF + LSTM</h4><p>물리 모델 예측 + 딥러닝 오차 보정. 실제 BMS 적용 증가.</p></div>
+      <div class="algo-card"><h4>PINN</h4><p>전기화학 방정식을 손실함수에 내장. 적은 데이터로 물리 준수.</p></div>
+      <div class="algo-card"><h4>Digital Twin + ML</h4><p>가상 모델 실시간 업데이트. 개별 셀 편차까지 반영.</p></div>
+      <div class="algo-card"><h4>Federated Learning</h4><p>원시 데이터 공유 없이 모델만 학습·공유, 프라이버시 보호.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="types" id="types">
+  <div class="section-head">
+    <div class="section-label">BATTERY CHEMISTRY</div><h2>배터리 종류와 특성</h2>
+    <p>화학 조성에 따라 OCV·내부저항·노화 거동이 달라지므로, 추정 알고리즘의 재튜닝이 필요합니다.</p>
+  </div>
+  <div class="types-grid">
+    <div class="type-card"><span class="type-badge tb-green">LFP</span><div><h4>리튬인산철 (LiFePO₄)</h4><p>안전성·수명 최강(2000+ 사이클). 에너지밀도는 낮음. Tesla SR, BYD Blade.</p></div></div>
+    <div class="type-card"><span class="type-badge tb-blue">NMC</span><div><h4>리튬니켈망간코발트</h4><p>에너지·출력 균형으로 EV 주류. 니켈↑ 시 에너지↑·안전↓. LG엔솔·삼성SDI·SK온.</p></div></div>
+    <div class="type-card"><span class="type-badge tb-purple">NCA</span><div><h4>리튬니켈코발트알루미늄</h4><p>초고에너지밀도. Tesla 고성능·파나소닉 셀. 열 안정성 관리가 중요.</p></div></div>
+    <div class="type-card"><span class="type-badge tb-yellow">SSB</span><div><h4>전고체 배터리</h4><p>고체전해질로 화재 위험 제거, 에너지밀도 2배 가능. 2027 전후 양산 목표.</p></div></div>
+    <div class="type-card"><span class="type-badge tb-green">Na-ion</span><div><h4>나트륨이온</h4><p>리튬 대체·저온 강점·자원 풍부. ESS·보급형 EV 중심 상용화 진행(CATL 등).</p></div></div>
+    <div class="type-card"><span class="type-badge tb-red">Li-Metal</span><div><h4>리튬메탈</h4><p>음극을 금속 리튬으로. 에너지밀도 최대 후보, 덴드라이트 억제가 과제.</p></div></div>
+  </div>
+</section>
+
+<section class="news-section" id="news">
+  <div class="news-head-row">
+    <div class="title-group">
+      <div class="label">LIVE · 2026</div>
+      <h2>배터리 기술 최신 뉴스</h2>
+    </div>
+    <div class="news-control">
+      <span class="live-badge" id="liveBadge"><span class="ld"></span><span id="liveText">연결 확인 중…</span></span>
+      <span class="live-clock" id="liveClock">--:--:--</span>
+      <button class="refresh-btn" onclick="refreshNews(true)">↻ 새로고침</button>
+    </div>
+  </div>
+  <div class="ticker"><span class="tk-tag">● 속보</span><span class="tk-text" id="tickerText"></span></div>
+  <div id="newsRoot"></div>
+  <div class="news-note" id="newsNote"></div>
+</section>
+
+<section class="quiz" id="quiz">
+  <div class="section-head">
+    <div class="section-label">SELF-CHECK</div><h2>배터리 지식 퀴즈</h2>
+    <p>핵심 개념을 점검하세요. 보기를 클릭하면 정답과 해설이 표시됩니다.</p>
+  </div>
+  <div class="quiz-score">점수 <b id="quizScore">0</b> / <span id="quizTotal">0</span></div>
+  <div class="quiz-wrap" id="quizArea"></div>
+</section>
+
+<section class="memo-section" id="memo">
+  <div class="memo-wrap">
+    <h3>📝 연구 노트</h3>
+    <p>논문·보고서 작성을 위한 아이디어를 정리하세요 (브라우저 자동 저장)</p>
+    <textarea id="memo" placeholder="여기에 메모..."></textarea>
+    <div class="memo-btns">
+      <button class="save" onclick="saveMemo(event)">💾 저장하기</button>
+      <button onclick="clearMemo()">지우기</button>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="f-grid">
+    <div class="f-author">프로젝트 LAB · 김영철 교수님 · 기계공학과 &nbsp;|&nbsp; <b>2201497 이준엽</b> · <b>2201525 한경록</b></div>
+    <div>© 2026 Battery State Estimation Research · Academic Use</div>
+    <div>EKF · SPKF · ECM · BMS · Three.js · Chart.js · KaTeX</div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+window.addEventListener('scroll',()=>{$('topnav').classList.toggle('scrolled',window.scrollY>40)});
+
+/* ===================== 챕터 데이터 (실제 링크) ===================== */
+const chapters=[
+ {num:"01",title:"SoC 추정 개론",cat:"기초이론",desc:"배터리 충전 상태(State of Charge)의 정의, 중요성, BMS에서의 역할을 다루는 기초 개론.",refs:[
+   {type:"paper",t:"Extended Kalman Filter for Accurate SOC Estimation",a:"MDPI Processes, 2024",u:"https://www.mdpi.com/2227-9717/12/8/1560",d:"EKF 기반 SOC 추정, Industry 4.0 BMS 적용"},
+   {type:"paper",t:"SOC Estimation Using Kalman Filter Algorithms",a:"PMC / MDPI, 2022",u:"https://pmc.ncbi.nlm.nih.gov/articles/PMC9785816/",d:"AUKF의 온도·드라이브 사이클 평가"},
+   {type:"tool",t:"MATLAB SOC Estimator (Kalman Filter)",a:"MathWorks",u:"https://www.mathworks.com/help/simscape-battery/ref/socestimatorkalmanfilter.html",d:"EKF/UKF SOC 추정 블록 공식 튜토리얼"},
+   {type:"paper",t:"SOC Estimation: Traditional & Deep Learning",a:"J. Materials Informatics, 2025",u:"https://www.oaepublish.com/articles/jmi.2024.84",d:"전통 ML·딥러닝 SOC 최신 리뷰"},
+   {type:"paper",t:"State Estimation Techniques for LIBs in EVs",a:"World EV J., 2025",u:"https://www.mdpi.com/2032-6653/16/2/57",d:"전기차 LIB 상태 추정 체계적 매핑"},
+   {type:"paper",t:"Advances in Battery Modeling and BMS",a:"MDPI Batteries, 2025",u:"https://www.mdpi.com/2313-0105/11/11/426",d:"배터리 모델링·BMS 포괄 리뷰"}]},
+ {num:"02",title:"충전 상태의 정확한 정의",cat:"기초이론",desc:"SoC의 수학적 정의와 쿨롱 카운팅, OCV·임피던스 기반 등 다양한 정의 방식 비교.",refs:[
+   {type:"paper",t:"SOC Estimation Based on EKF (Frontiers)",a:"Frontiers Energy Research, 2023",u:"https://www.frontiersin.org/journals/energy-research/articles/10.3389/fenrg.2023.1180881/full",d:"쿨롱카운팅·OCV·임피던스·AI 기법 비교"},
+   {type:"book",t:"Battery Management Systems Vol.I",a:"Gregory L. Plett, Artech House",u:"https://www.amazon.com/dp/1630810231",d:"배터리 모델링의 바이블"},
+   {type:"paper",t:"SOC for Li-ion: Review & Future Challenges",a:"Electronics, 2017",u:"https://www.mdpi.com/2079-9292/6/4/102",d:"SOC 추정 기법 포괄 리뷰"},
+   {type:"paper",t:"Comprehensive ECM with SOH/SOC/T Effects",a:"J. Energy Storage, 2021",u:"https://www.sciencedirect.com/science/article/abs/pii/S2352152X2100949X",d:"SOH/SOC/온도가 ECM에 미치는 영향"},
+   {type:"paper",t:"Extending ECMs for SOC & Lifetime",a:"Electrochem. Sci. Adv., 2025",u:"https://chemistry-europe.onlinelibrary.wiley.com/doi/full/10.1002/elsa.202400024",d:"체비셰프 공간 ECM 확장"},
+   {type:"paper",t:"Digital Twin for State Estimation in EVs",a:"ScienceDirect, 2025",u:"https://www.sciencedirect.com/science/article/pii/S2590123025029214",d:"SOC/SOH/RUL 디지털 트윈 통합"}]},
+ {num:"03",title:"SoC 추정 접근 방식",cat:"기초이론",desc:"직접 측정, 쿨롱 카운팅, 모델 기반, 데이터 기반 등 주요 패러다임 분류.",refs:[
+   {type:"paper",t:"Model-based & Data-driven Methods for SOC",a:"IEEE Access, 2019",u:"https://ieeexplore.ieee.org/document/8818296",d:"모델·데이터 기반 체계적 비교"},
+   {type:"paper",t:"Efficient SOC via GLA-CNN-Bi-LSTM",a:"Heliyon, 2024",u:"https://www.cell.com/heliyon/fulltext/S2405-8440(24)11214-5",d:"CNN+BiLSTM 하이브리드, RMSE<1%"},
+   {type:"paper",t:"LSTM SOC with Hyperband Optimization",a:"WEV J., 2025",u:"https://www.mdpi.com/2032-6653/16/3/168",d:"LSTM+Hyperband 최적화"},
+   {type:"paper",t:"SOC Using GA-Optimized LSTM",a:"PMC, 2025",u:"https://pmc.ncbi.nlm.nih.gov/articles/PMC12349304/",d:"GA 최적화 LSTM+쿨롱카운팅"},
+   {type:"paper",t:"Cascaded LSTM for Multi-Cell SOC",a:"MDPI Sensors, 2025",u:"https://www.mdpi.com/1424-8220/25/12/3788",d:"120셀 LFP 팩 2단계 LSTM"},
+   {type:"paper",t:"SOH Under Fast Charging via Transfer Learning",a:"PMC, 2025",u:"https://pmc.ncbi.nlm.nih.gov/articles/PMC12033934/",d:"CNN+자기주의 SOH, 222배터리 검증"}]},
+ {num:"04",title:"랜덤 프로세스 리뷰",cat:"기초이론",desc:"가우시안 분포, 백색 잡음, 공분산, 마르코프 과정 등 칼만 필터의 수학적 기초.",refs:[
+   {type:"book",t:"Optimal State Estimation",a:"Dan Simon, Wiley",u:"https://www.wiley.com/en-us/Optimal+State+Estimation-p-9780471708582",d:"KF 수학 기초~비선형 필터 교과서"},
+   {type:"book",t:"Probabilistic Robotics",a:"Thrun, Burgard, Fox",u:"https://mitpress.mit.edu/9780262201629/probabilistic-robotics/",d:"베이즈 필터·확률 과정 실용 설명"},
+   {type:"paper",t:"Bayesian Estimation and Tracking for BMS",a:"J. Power Sources, 2015",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775315001974",d:"BMS 베이지안 추정 튜토리얼"},
+   {type:"paper",t:"An Introduction to the Kalman Filter",a:"Welch & Bishop, UNC",u:"https://www.cs.unc.edu/~welch/media/pdf/kalman_intro.pdf",d:"칼만 필터 입문 클래식"},
+   {type:"paper",t:"SOH via Advanced Data-Driven Methods",a:"Scientific Reports, 2025",u:"https://www.nature.com/articles/s41598-025-93775-y",d:"Adaboost·XGBoost·RF·ANN·LSTM 비교"}]},
+ {num:"05",title:"순차적 확률 추론",cat:"기초이론",desc:"베이즈 정리 기반 순차 추론. 사전→사후 확률 갱신, 예측-보정 사이클.",refs:[
+   {type:"paper",t:"Sigma-point KF for BMS (Part 1)",a:"Plett, J. Power Sources, 2006",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775306011414",d:"확률 추론으로부터 KF·EKF·SPKF 유도"},
+   {type:"book",t:"BMS Vol.II: Equivalent-Circuit Methods",a:"Gregory L. Plett",u:"https://www.amazon.com/dp/163081024X",d:"등가회로 BMS 알고리즘 상세 구현"},
+   {type:"paper",t:"Digital Twins for Battery Health Prognosis",a:"ScienceDirect, 2025",u:"https://www.sciencedirect.com/science/article/abs/pii/S2590116825000967",d:"4계층 디지털 트윈 건강 예후"},
+   {type:"paper",t:"Intelligent Battery via 5-Tier Digital Twin",a:"arXiv, 2025",u:"https://arxiv.org/html/2509.02366v1",d:"베이지안+PINN 5계층 디지털 트윈"},
+   {type:"paper",t:"AI & Digital Twin for Intelligent BMS",a:"MDPI Batteries, 2025",u:"https://www.mdpi.com/2313-0105/11/8/298",d:"AI+디지털 트윈 BMS 리뷰"}]},
+ {num:"06",title:"선형 칼만 필터",cat:"칼만필터",desc:"Rudolf Kalman(1960)의 선형 KF. 예측-보정 재귀, 칼만 이득, 수렴 조건.",refs:[
+   {type:"paper",t:"A New Approach to Linear Filtering (1960)",a:"R.E. Kalman, ASME",u:"https://asmedigitalcollection.asme.org/fluidsengineering/article-abstract/82/1/35/397706",d:"칼만 필터 원조 논문"},
+   {type:"tool",t:"MATLAB Kalman Filter Tutorial",a:"MathWorks",u:"https://www.mathworks.com/help/control/ug/kalman-filtering.html",d:"MATLAB KF 구현 공식 튜토리얼"},
+   {type:"paper",t:"Introduction to the Kalman Filter (UNC)",a:"Welch & Bishop",u:"https://www.cs.unc.edu/~welch/media/pdf/kalman_intro.pdf",d:"가장 많이 인용되는 KF 입문 문서"},
+   {type:"paper",t:"Online ECM Parameter Estimation (Decoupled LS)",a:"Energy, 2018",u:"https://www.sciencedirect.com/science/article/pii/S0360544217317127",d:"고속/저속 동특성 분리 ECM+SOC"},
+   {type:"paper",t:"Offline & Online ECM Parameter ID",a:"ACS Omega, 2022",u:"https://pubs.acs.org/doi/10.1021/acsomega.2c03985",d:"오프라인/온라인 ECM 비교"}]},
+ {num:"07",title:"확장 칼만 필터(EKF)",cat:"칼만필터",desc:"비선형 시스템의 1차 테일러 전개 선형화. 야코비안 계산, 선형화 오차, 발산 문제.",refs:[
+   {type:"paper",t:"EKF for BMS of LiPB: Part 3",a:"Plett, J. Power Sources, 2004",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775304006093",d:"LiPB 팩 EKF 상태·파라미터 추정"},
+   {type:"paper",t:"Advancing Estimation with Hysteresis via EKF Tuning",a:"Scientific Reports, 2024",u:"https://www.nature.com/articles/s41598-024-61596-0",d:"히스테리시스 EKF, 오차 85%↓"},
+   {type:"paper",t:"Adaptive EKF for SOC on STM32",a:"IEEE Embedded Sys. Letters, 2025",u:"https://ui.adsabs.harvard.edu/abs/2025IESL...17..160B/abstract",d:"최대우도 적응형 EKF STM32 구현"},
+   {type:"paper",t:"Impact of Nonlinear KF Parameters on SOC",a:"SAGE, 2026",u:"https://journals.sagepub.com/doi/10.1177/01445987251361943",d:"[2026] EKF/UKF/PF 파라미터 영향 최신 분석"},
+   {type:"paper",t:"IAEKF: Improved Adaptive EKF",a:"J. Power Sources, 2023",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775323011345",d:"잔차 공분산 추정기 개선 적응형 EKF"},
+   {type:"paper",t:"Parameter Adaptive IEKF (SA-PSO)",a:"Scientific Reports, 2021",u:"https://www.nature.com/articles/s41598-021-84729-1",d:"SA-PSO 오프라인 ID + 적응형 IEKF"}]},
+ {num:"08",title:"ESC 셀 모델 + EKF 구현",cat:"구현",desc:"ESC(Enhanced Self-Correcting) 배터리 모델과 EKF 결합. OCV-SoC, 히스테리시스, 상태공간 모델.",refs:[
+   {type:"paper",t:"Comprehensive ECM with SOH/SOC/T Effects",a:"J. Energy Storage, 2021",u:"https://www.sciencedirect.com/science/article/abs/pii/S2352152X2100949X",d:"테브닌 ECM SOH/SOC/온도 통합"},
+   {type:"paper",t:"ECM Parameter Extraction via EIS",a:"MDPI Batteries, 2024",u:"https://www.mdpi.com/2313-0105/10/11/400",d:"EIS 기반 ECM 3가지 추출법"},
+   {type:"paper",t:"Enhanced ECM for High-Current (eVTOL)",a:"J. Power Sources, 2024",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775324011406",d:"리튬 고갈 포착 LD-ECM eVTOL"},
+   {type:"paper",t:"ECM Modeling for Different Battery Types",a:"IEEE, 2024",u:"https://ieeexplore.ieee.org/document/10604356/",d:"LTO/LFP/NMC/NCA 4종 ECM 비교"},
+   {type:"paper",t:"Two-Stage Parameter ID (Bio-Inspired)",a:"MDPI Applied Sciences, 2025",u:"https://www.mdpi.com/2076-3417/16/1/202",d:"생체모방 최적화 ECM 파라미터"}]},
+ {num:"09",title:"시그마 포인트와 EKF 한계",cat:"시그마포인트",desc:"EKF 선형화 오차 분석, 시그마 포인트의 필요성. 고도 비선형 시스템의 EKF 한계.",refs:[
+   {type:"paper",t:"Sigma-point KF for BMS (Part 1: Theory)",a:"Plett, 2006",u:"https://www.osti.gov/etdeweb/biblio/20985008",d:"EKF 대비 SPKF 이론 우위 증명"},
+   {type:"paper",t:"General/Dual/Joint SPKF Comparison",a:"MDPI Eng. Proc., 2024",u:"https://www.mdpi.com/2673-4591/79/1/45",d:"3종 SPKF Samsung 18650 비교"},
+   {type:"paper",t:"Adaptive Joint SPKF for LIB SOC",a:"WEV J., 2024",u:"https://www.mdpi.com/2032-6653/15/11/532",d:"적응형 Joint SPKF 동시 추정"},
+   {type:"paper",t:"SOC Using EKF for e-bike (Stanford)",a:"Stanford",u:"https://pangea.stanford.edu/ERE/pdf/OnoriPDF/Conferences/47.pdf",d:"e-bike EKF SOC, EKF 한계 포함"},
+   {type:"paper",t:"Impact of Nonlinear KF Parameters on SOC",a:"SAGE, 2026",u:"https://journals.sagepub.com/doi/10.1177/01445987251361943",d:"[2026] EKF·UKF·PF 비선형 파라미터 분석"}]},
+ {num:"10",title:"시그마 포인트 칼만 필터(SPKF)",cat:"시그마포인트",desc:"Unscented Transform 기반 SPKF. 시그마 포인트 선택·가중치, 비선형 전파, 평균·공분산 복원.",refs:[
+   {type:"paper",t:"Sigma-point KF for BMS (Part 2)",a:"Plett, 2006",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775306011438",d:"SR-SPKF 상태·파라미터 동시 추정"},
+   {type:"paper",t:"Online SoC Using New Sigma Points KF",a:"Applied Sciences, 2021",u:"https://www.mdpi.com/2076-3417/11/24/11797",d:"비례보정+대칭 시그마 포인트"},
+   {type:"paper",t:"SOC Using Extended SPM + SPKF",a:"IEEE, 2018",u:"https://ieeexplore.ieee.org/document/8333564",d:"확장 단일입자모델+SPKF"},
+   {type:"paper",t:"Sigma-point KF on Battery SOC",a:"IEEE, 2009",u:"https://ieeexplore.ieee.org/document/5289604/",d:"WSLR 기반 SPKF 최초 SOC 적용"},
+   {type:"paper",t:"LiBP SOC Using SPKF (2nd Order)",a:"Applied Sciences, 2020",u:"https://www.mdpi.com/2076-3417/10/5/1896",d:"2차 동적 모델+SPKF"}]},
+ {num:"11",title:"ESC 셀 모델 + SPKF 구현",cat:"구현",desc:"ESC 모델에 SPKF 적용. UKF·CDKF 구현 절차, 초기 조건, 노이즈 공분산 튜닝.",refs:[
+   {type:"paper",t:"SPKF + Bar-Delta on Plett Model",a:"Springer, 2025",u:"https://link.springer.com/chapter/10.1007/978-981-96-3694-5_32",d:"Plett ESC+SPKF+바-델타 최신 연구"},
+   {type:"paper",t:"Adaptive Joint SPKF for 2RC-ECM SOC",a:"WEV J., 2024",u:"https://www.mdpi.com/2032-6653/15/11/532",d:"2RC+적응형 SPKF Joint 추정"},
+   {type:"paper",t:"General/Dual/Joint SPKF on Li-ion",a:"MDPI Eng. Proc., 2024",u:"https://www.mdpi.com/2673-4591/79/1/45",d:"3종 SPKF SOC/전압 오차 비교"},
+   {type:"paper",t:"Online SoC Using New SPKF (CDKF+UT)",a:"Applied Sciences, 2021",u:"https://www.researchgate.net/publication/356990329",d:"CDKF+UT, 2% 이내 SOC 오차"},
+   {type:"paper",t:"AI-Enabled Digital Twin for Battery Health",a:"ScienceDirect, 2025",u:"https://www.sciencedirect.com/science/article/pii/S2590116825001353",d:"LSTM 디지털 트윈 실시간 건강"}]},
+ {num:"12",title:"센서·초기화 현실 문제",cat:"응용",desc:"실제 BMS의 센서 노이즈, 전류 바이어스, 초기 SoC 오차, 온도 영향, 파라미터 불확실성.",refs:[
+   {type:"paper",t:"Co-estimation of SOC+Params (Time-Varying Noise)",a:"Energy, 2024",u:"https://www.sciencedirect.com/science/article/abs/pii/S0360544224000549",d:"시변 노이즈 변분 베이지안 공동 추정"},
+   {type:"paper",t:"AEKF with High-Order ECM",a:"MDPI Batteries, 2024",u:"https://www.mdpi.com/2313-0105/10/8/283",d:"2RC 고차 ECM+AEKF 동적 SOC"},
+   {type:"paper",t:"Temperature Effects on ECM Parameters",a:"J. Energy Storage, 2021",u:"https://www.sciencedirect.com/science/article/abs/pii/S2352152X2100949X",d:"SOH 감소시 저항↑ 캐패시턴스↓"},
+   {type:"paper",t:"Digital Twin+Metaverse Enhanced BMS",a:"ScienceDirect, 2025",u:"https://www.sciencedirect.com/science/article/pii/S2667295225000625",d:"SPMe+UKF+메타버스 BMS (RMSE 0.23%)"},
+   {type:"paper",t:"Digital Twins for Space Battery Management",a:"MDPI Energies, 2025",u:"https://www.mdpi.com/1996-1073/18/21/5858",d:"우주 환경 배터리 BMS 디지털 트윈"}]},
+ {num:"13",title:"바-델타 필터링 (복잡도 감소)",cat:"응용",desc:"배터리 팩에서 평균(bar)과 편차(delta) 분리로 계산량 감소.",refs:[
+   {type:"paper",t:"SPKF + Bar-Delta on Plett Model",a:"Springer, 2025",u:"https://link.springer.com/chapter/10.1007/978-981-96-3694-5_32",d:"Plett+SPKF+바-델타 통합 구현"},
+   {type:"book",t:"BMS Vol.II (Bar-Delta Chapter)",a:"Gregory L. Plett",u:"https://www.amazon.com/dp/163081024X",d:"바-델타 원리·팩 적용"},
+   {type:"paper",t:"SOC for Series Packs Using 2 SPKFs",a:"Applied Sciences, 2020",u:"https://www.mdpi.com/2076-3417/10/5/1896",d:"직렬 팩 2개 SPKF로 계산 감소"},
+   {type:"paper",t:"Sigma-point KF Part 2: Parameter Est.",a:"Plett, 2006",u:"https://www.sciencedirect.com/science/article/abs/pii/S0378775306011438",d:"Dual/Joint SPKF 동시 추정"},
+   {type:"paper",t:"Reduced Complexity via Decoupled LS",a:"Energy, 2018",u:"https://www.sciencedirect.com/science/article/pii/S0360544217317127",d:"고속/저속 분리 계산 감소"}]},
+ {num:"14",title:"결론 및 향후 방향",cat:"응용",desc:"AI/딥러닝 추정, 전고체 배터리 적용, 디지털 트윈 등 향후 연구 방향.",refs:[
+   {type:"paper",t:"Multitask LSTM for Anti-Aging SOC",a:"Energy, 2025",u:"https://www.sciencedirect.com/science/article/abs/pii/S0360544224040702",d:"멀티태스크+LSTM 온도·전류 적응형"},
+   {type:"paper",t:"Data-Physics-Driven Battery SOC+Capacity",a:"Energy, 2024",u:"https://www.sciencedirect.com/science/article/abs/pii/S0360544224003499",d:"데이터+물리 융합 상태 추정"},
+   {type:"report",t:"Fractional-Order V-C for SOH",a:"Applied Energy, 2025",u:"https://www.sciencedirect.com/science/article/abs/pii/S0306261924020555",d:"분수 미분 전압-용량 SOH"},
+   {type:"news",t:"Digital Twin Technologies for Batteries (2026)",a:"Frontiers, 2026",u:"https://www.frontiersin.org/journals/batteries-and-electrochemistry/articles/10.3389/fbael.2026.1764210/full",d:"배터리 디지털 트윈 최신 동향"},
+   {type:"report",t:"Five-Tier Digital Twin Framework for BMS",a:"arXiv, 2025",u:"https://arxiv.org/html/2509.02366v1",d:"NVIDIA Omniverse+PINN 5계층"}]},
+ {num:"15",title:"상태 추정 알고리즘 총정리",cat:"구현",desc:"KF, EKF, UKF, SPKF, 파티클 필터, H∞, 슬라이딩 모드 옵저버 등 전체 계열 비교.",refs:[
+   {type:"paper",t:"SOC via EKF for e-bike BMS",a:"Stanford",u:"https://pangea.stanford.edu/ERE/pdf/OnoriPDF/Conferences/47.pdf",d:"e-bike EKF·적응형 EKF SOC"},
+   {type:"book",t:"Optimal State Estimation",a:"Dan Simon, Wiley",u:"https://www.wiley.com/en-us/Optimal+State+Estimation-p-9780471708582",d:"KF/EKF/UKF/H∞ 통합 교과서"},
+   {type:"paper",t:"Impact of Nonlinear KF Parameters on SOC",a:"SAGE, 2026",u:"https://journals.sagepub.com/doi/10.1177/01445987251361943",d:"[2026] EKF·UKF·PF 정량 비교 최신"},
+   {type:"paper",t:"Efficient SOC via GLA-CNN-Bi-LSTM",a:"Heliyon, 2024",u:"https://www.cell.com/heliyon/fulltext/S2405-8440(24)11214-5",d:"그룹 학습 CNN-BiLSTM 딥러닝"},
+   {type:"paper",t:"SOC via Deep Conv Stacked BiLSTM",a:"IEEE, 2021",u:"https://ieeexplore.ieee.org/document/9576245/",d:"신호 다채널 이미지 변환 CNN"},
+   {type:"paper",t:"EMD-BiLSTM with Bayesian Optimization",a:"ACM AIPR, 2023",u:"https://dl.acm.org/doi/10.1145/3594315.3594403",d:"EMD+BiLSTM+BO (정확도 99.91%)"}]},
+ {num:"16",title:"χ²(α,df) 임계값 테이블",cat:"기초이론",desc:"카이제곱 분포 임계값. 혁신 시퀀스 검정, 이상치 탐지, 적응형 필터 게이팅.",refs:[
+   {type:"tool",t:"Chi-Square Distribution Table (NIST)",a:"NIST",u:"https://www.itl.nist.gov/div898/handbook/eda/section3/eda3674.htm",d:"NIST 공학통계 카이제곱 테이블"},
+   {type:"book",t:"Applied Statistics & Probability for Engineers",a:"Montgomery & Runger",u:"https://www.wiley.com/en-us/Applied+Statistics+and+Probability+for+Engineers-p-9781119400363",d:"공학 통계 카이제곱 검정"},
+   {type:"paper",t:"Advancing Estimation w/ Systematic EKF Tuning",a:"Scientific Reports, 2024",u:"https://www.nature.com/articles/s41598-024-61596-0",d:"적응형 공분산+카이제곱 EKF 튜닝"},
+   {type:"paper",t:"Adaptive Iterative EKF with Threshold",a:"J. Power Sources, 2021",u:"https://www.researchgate.net/publication/351240019",d:"전압차 임계값 반복 EKF"}]}
+];
+
+/* ===================== 뉴스 데이터 (월별, 실제 링크) ===================== */
+const newsCurated=[
+ {date:"2026.05.27",src:"Electrek",icon:"📈",img:"",t:"전고체 ProLogium, 나스닥 상장 추진",d:"ProLogium이 SPAC 합병으로 나스닥(티커 PRLG) 상장 추진, 기업가치 약 $3.8B. 360Wh/kg 전고체 양산 라인 시연, 2029 Q2 양산 목표.",u:"https://electrek.co/2026/05/27/another-solid-state-ev-battery-maker-going-public/"},
+ {date:"2026.05",src:"EV Magazine",icon:"🌍",img:"",t:"MG, 반고체 배터리 유럽 진출 — CATL 나트륨이온 가속",d:"SAIC 산하 MG가 세계 최초 반고체 배터리 양산, 2026년 말 MG4로 유럽 진입. CATL은 나트륨이온 상용화에 집중.",u:"https://evmagazine.com/news/semi-solid-state-sodium-ion-top-ev-news-this-week"},
+ {date:"2026.04.22",src:"Electrek",icon:"🧂",img:"",t:"CATL, 나트륨이온 배터리 2026년 양산 — 600km 목표",d:"CATL Tech Day. Naxtra 나트륨이온 GWh급 양산 4분기 개시, 175Wh/kg에서 3년 내 LFP급으로 끌어올려 CLTC 600km 목표.",u:"https://electrek.co/2026/04/22/catl-launching-sodium-ion-batteries-evs-2026/"},
+ {date:"2026.04.15",src:"Electrek",icon:"🏭",img:"",t:"GBT, 세계 최초 양산형 전고체 A샘플 출하",d:"GAC 계열 GBT가 액체 전해질 없는 전고체 A샘플 셀 출하. 니들·압축·열충격 테스트를 발화 없이 통과, 2026년 GWh급 양산 목표.",u:"https://electrek.co/2026/04/15/solid-state-ev-batteries-coming-sooner-than-expected/"},
+ {date:"2026.04.08",src:"Electrek",icon:"🔋",img:"https://electrek.co/wp-content/uploads/sites/3/2026/04/BYD-solid-state-EV-batteries-1.jpeg?quality=82&strip=all&w=800",t:"BYD 수석과학자 \"전고체, 임계 단계 진입\"",d:"BYD Lian Yubo가 전고체가 \"임계 단계\"에 도달했다고 발표. 황화물 기반 2027 소량생산, 2030 대량생산 목표.",u:"https://electrek.co/2026/04/08/byds-chief-scientist-solid-state-ev-batteries-critical-stage/"},
+ {date:"2026.03.30",src:"Electrek",icon:"🚚",img:"https://electrek.co/wp-content/uploads/sites/3/2026/03/Semi-solid-state-EV-batteries-trucks.jpeg?quality=82&strip=all&w=800",t:"반고체 배터리, 트럭·플라잉카로 확장",d:"CALB가 반고체 배터리를 상용차에 최초 대규모 적용. 에너지 밀도 400Wh/kg, eVTOL용 R46(350Wh/kg) 양산 개시.",u:"https://electrek.co/2026/03/30/semi-solid-state-ev-batteries-powering-up-trucks-flying-cars/"},
+ {date:"2026.03.18",src:"Electrek",icon:"🛣️",img:"https://electrek.co/wp-content/uploads/sites/3/2026/03/Solid-state-EV-batteries-800-miles-range.jpeg?quality=82&strip=all&w=800",t:"전고체 800마일(1,500km) 주행 현실화",d:"Chery \"Rhino\" 600Wh/kg, Changan \"Golden Bell\" 400Wh/kg 모두 1,500km 달성. 2026 Q3 시범 탑재.",u:"https://electrek.co/2026/03/18/solid-state-ev-batteries-with-800-miles-range-become-reality/"},
+ {date:"2026.03.12",src:"코리아헤럴드",icon:"📑",img:"",t:"LG엔솔·삼성SDI, InterBattery 2026서 특허 경쟁 가열",d:"국내 양대 배터리社가 전고체·ESS·로보틱스용 차세대 기술 특허 경쟁 본격화. 삼성SDI 전고체 관련 특허 약 1,100건 보유.",u:"https://www.koreaherald.com/article/10692236"},
+ {date:"2026.03.09",src:"코리아타임스",icon:"🤖",img:"",t:"삼성SDI, 휴머노이드용 파우치형 전고체 첫 공개",d:"InterBattery 2026(3.11~13)서 Physical AI(휴머노이드 로봇)용 파우치형 전고체 샘플 최초 공개. 2027 하반기 양산 목표.",u:"https://www.koreatimes.co.kr/business/tech-science/20260309/samsung-sdi-to-unveil-all-solid-state-battery-for-physical-ai"},
+ {date:"2026.02.11",src:"Electrek",icon:"📋",img:"https://electrek.co/wp-content/uploads/sites/3/2026/02/China-solid-state-EV-battery-standard-2026.jpeg?quality=82&strip=all&w=800",t:"중국, 2026년 7월 전고체 국가 표준 발표 예정",d:"액체·하이브리드·반고체·전고체 용어를 명확화하는 중국 전고체 EV 배터리 표준 7월 발표. FAW 500Wh/kg 반고체 첫 탑재.",u:"https://electrek.co/2026/02/11/solid-state-ev-battery-standard-china-2026/"},
+ {date:"2026.02.02",src:"MIT Tech Review",icon:"🔬",img:"https://wp.technologyreview.com/wp-content/uploads/2026/01/MIT-battery-2026.jpg?w=800",t:"2026 EV 배터리 전망 — 전고체·나트륨이온",d:"Factorial Energy 전고체로 Mercedes EQS 745마일 실주행. 반고체 하이브리드가 진정한 전고체 전 단계로 부상.",u:"https://www.technologyreview.com/2026/02/02/1132042/whats-next-for-ev-batteries-in-2026/"},
+ {date:"2026.01.19",src:"36Kr",icon:"♟️",img:"",t:"CATL 2026 전략 — 나트륨이온 + 전고체 병행",d:"2025년 중국 동력전지 누적 769.7GWh(+40.4%). CATL은 나트륨이온(에너지저장·상용)과 전고체(고성능)를 동시에 추진하는 듀얼 전략.",u:"https://eu.36kr.com/en/p/3645721778524036"},
+ {date:"2026.01.05",src:"Charged EVs",icon:"🔌",img:"",t:"CATL, 2026년 나트륨이온 배터리 상업 배치 선언",d:"배터리 스왑·승용/상용 EV·ESS로 나트륨이온 확대. -40~70℃ 동작, 중국 GB 38031-2025 안전 표준 통과.",u:"https://chargedevs.com/newswire/catl-to-deploy-sodium-ion-ev-batteries-at-commercial-scale-in-2026/"},
+ {date:"2025.12.14",src:"테크데일리",icon:"📡",img:"https://cdn.techdaily.co.kr/news/photo/202512/27272_35291_2133.jpg",t:"\"BMS가 전기차 경쟁력을 결정한다\"",d:"칼만 필터 기반 SoC·SoH 추정, L9963E IC(±2mV), 배터리 패스포트 규제 대응이 차세대 BMS 핵심으로.",u:"https://www.techdaily.co.kr/news/articleView.html?idxno=27272"},
+ {date:"2025.09",src:"SNE Research",icon:"📊",img:"",t:"[보고서] BMS 최신 기술개발 동향 2025",d:"AI·딥러닝·무선 BMS 동향. xEV 배터리 2030년 2,098GWh 전망.",u:"https://www.sneresearch.com/kr/business/report_view/241/page/0"},
+ {date:"2025.04",src:"MathWorks",icon:"🧮",img:"https://kr.mathworks.com/content/dam/mathworks/mathworks-dot-com/images/responsive/supporting/discovery/battery-management-system.jpg",t:"적응형 칼만 필터 SoC 추정기 (한국어)",d:"Simscape Battery SoC 추정기 블록. 고속 충전·셀 밸런싱·SoH 추정 공식 튜토리얼.",u:"https://kr.mathworks.com/discovery/battery-management-system.html"}
+];
+
+/* ===== 렌더링: 챕터 ===== */
+function renderChapters(){
+  $('chaptersGrid').innerHTML=chapters.map((c,i)=>`
+   <div class="ch-card" onclick="openModal(${i})" style="animation:fadeUp .6s ease ${i*.03}s both">
+     <div class="ch-card-top"><div class="ch-num">CHAPTER ${c.num}</div>
+       <svg class="ch-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M17 7H8M17 7V16"/></svg></div>
+     <div><h3>${c.title}</h3><div class="ch-desc">${c.desc}</div></div>
+     <div class="ch-footer"><span class="ch-tag">${c.cat}</span><span class="ch-count">${c.refs.length}개 자료 →</span></div>
+   </div>`).join('');
+  $('refCount').textContent=chapters.reduce((a,c)=>a+c.refs.length,0);
+}
+function openModal(i){
+  const c=chapters[i];
+  $('modalBox').innerHTML=`
+   <div class="modal-head"><div><div class="m-num">CHAPTER ${c.num} · ${c.cat}</div><h3>${c.title}</h3></div>
+     <button class="modal-close" onclick="closeModal()">×</button></div>
+   <p class="m-desc">${c.desc}</p>
+   ${c.refs.map(r=>`<a class="ref-item" href="${r.u}" target="_blank" rel="noopener">
+       <span class="ref-type rt-${r.type}">${r.type}</span><h5>${r.t}</h5>
+       <div class="ref-auth">${r.a}</div><div class="ref-d">${r.d||''}</div>
+       <span class="ref-go">원문 열기 ↗</span></a>`).join('')}`;
+  $('modalOverlay').classList.add('show');document.body.style.overflow='hidden';
+}
+function closeModal(){$('modalOverlay').classList.remove('show');document.body.style.overflow=''}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+renderChapters();
+
+/* ===================== 뉴스: 월별 그룹 + 실시간 업데이트 ===================== */
+let liveItems=[]; // 실시간 fetch 성공 시 채워짐
+const GRAD=['linear-gradient(135deg,#001a33,#0a3a6a)','linear-gradient(135deg,#1a0000,#4a0000)','linear-gradient(135deg,#0a2a1a,#0d4a2a)','linear-gradient(135deg,#1a1a00,#3a3a00)','linear-gradient(135deg,#1a002a,#3a005a)','linear-gradient(135deg,#0a1a2a,#1a3a5a)','linear-gradient(135deg,#001a1a,#003a3a)','linear-gradient(135deg,#1a1a2a,#2a2a4a)'];
+
+function parseDate(str){const p=str.split('.').map(s=>parseInt(s,10));return {y:p[0],m:p[1]||0,d:p[2]||0}}
+function groupKey(str){const{y,m}=parseDate(str);return y*100+m}
+function groupLabel(str){const{y,m}=parseDate(str);return m?`${y}년 ${m}월`:`${y}년`}
+function relTime(str){
+  const{y,m,d}=parseDate(str); if(!d)return str.replace(/\./g,'.');
+  const then=new Date(y,m-1,d), now=new Date();
+  const days=Math.floor((now-then)/86400000);
+  if(days<=0)return '오늘'; if(days===1)return '어제';
+  if(days<7)return days+'일 전'; if(days<31)return Math.floor(days/7)+'주 전';
+  if(days<365)return Math.floor(days/30)+'개월 전'; return Math.floor(days/365)+'년 전';
+}
+function newsCardHTML(n,i,live){
+  const bg=n.bg||GRAD[i%GRAD.length];
+  return `<a href="${n.u}" target="_blank" rel="noopener" class="news-card ${live?'is-live':''}" style="animation:fadeUp .5s ease ${Math.min(i*.03,.4)}s both;text-decoration:none;color:inherit">
+    <div class="news-thumb" style="background:${bg}">
+      ${live?'<span class="news-live-tag">● LIVE</span>':''}
+      <img src="${n.img||''}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" loading="lazy" style="${n.img?'':'display:none'}">
+      <div class="thumb-fallback" style="${n.img?'display:none':'display:flex'}">${n.icon||'📰'}</div>
+    </div>
+    <div class="news-text">
+      <div class="news-date">● ${relTime(n.date)} · ${n.src}</div>
+      <h4>${n.t}</h4><div class="news-desc">${n.d||''}</div>
+      <div class="news-link">원문 읽기 →</div>
+    </div></a>`;
+}
+function renderNews(){
+  const root=$('newsRoot'); let html='';
+  // 실시간 그룹
+  if(liveItems.length){
+    html+=`<div class="month-group"><div class="month-head">🟢 실시간 속보 <span class="cnt">방금 수집됨</span></div><div class="news-grid">`;
+    liveItems.forEach((n,i)=>html+=newsCardHTML(n,i,true));
+    html+=`</div></div>`;
+  }
+  // 큐레이션: 월별 그룹
+  const groups={};
+  newsCurated.forEach(n=>{const k=groupKey(n.date);(groups[k]=groups[k]||[]).push(n)});
+  Object.keys(groups).map(Number).sort((a,b)=>b-a).forEach(k=>{
+    const arr=groups[k];
+    html+=`<div class="month-group"><div class="month-head">${groupLabel(arr[0].date)} <span class="cnt">${arr.length}건</span></div><div class="news-grid">`;
+    arr.forEach((n,i)=>html+=newsCardHTML(n,i,false));
+    html+=`</div></div>`;
+  });
+  root.innerHTML=html;
+  $('newsCount').textContent=newsCurated.length+liveItems.length;
+}
+function updateTicker(){
+  const pool=[...liveItems,...newsCurated].slice(0,6);
+  if(!pool.length)return;
+  const el=$('tickerText'); window._tk=(window._tk||0)%pool.length;
+  el.style.opacity=0;
+  setTimeout(()=>{const n=pool[window._tk];el.textContent=`${n.t} — ${n.src} (${relTime(n.date)})`;el.style.opacity=1;window._tk++},300);
+}
+function tickClock(){const d=new Date();$('liveClock').textContent=d.toLocaleTimeString('ko-KR',{hour12:false})}
+
+/* ===== 실시간 뉴스 fetch (있으면 사용, 없으면 큐레이션) ===== */
+async function tryLiveFetch(){
+  const rss='https://news.google.com/rss/search?'+new URLSearchParams({q:'배터리 OR BMS OR 전고체 when:14d',hl:'ko',gl:'KR',ceid:'KR:ko'});
+  const proxy='https://api.allorigins.win/raw?url='+encodeURIComponent(rss);
+  const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(),3800);
+  try{
+    const res=await fetch(proxy,{signal:ctrl.signal}); clearTimeout(to);
+    if(!res.ok)throw 0;
+    const xml=new DOMParser().parseFromString(await res.text(),'text/xml');
+    const items=[...xml.querySelectorAll('item')].slice(0,4).map(it=>{
+      const title=(it.querySelector('title')?.textContent||'').trim();
+      const link=it.querySelector('link')?.textContent||'#';
+      const src=it.querySelector('source')?.textContent||'Google News';
+      const pd=it.querySelector('pubDate')?.textContent;
+      const dt=pd?new Date(pd):new Date();
+      const ds=`${dt.getFullYear()}.${String(dt.getMonth()+1).padStart(2,'0')}.${String(dt.getDate()).padStart(2,'0')}`;
+      return {date:ds,src,icon:'📰',img:'',t:title.replace(/ - .*$/,''),d:'Google News 실시간 수집 — 클릭하여 원문 확인.',u:link};
+    }).filter(n=>n.t);
+    if(items.length){liveItems=items;setLive(true)}else throw 0;
+  }catch(e){liveItems=[];setLive(false)}
+  renderNews();updateTicker();
+}
+function setLive(on){
+  const b=$('liveBadge');
+  if(on){b.classList.add('on');$('liveText').textContent='실시간 연결됨';
+    $('newsNote').innerHTML='🟢 <b>실시간 모드</b> — Google News에서 최신 배터리·BMS 기사를 자동 수집해 상단에 표시합니다. 아래는 월별로 정리한 큐레이션 피드입니다. (90초마다 자동 갱신, 상대 시간은 실시간 계산)';}
+  else{b.classList.remove('on');$('liveText').textContent='큐레이션 모드';
+    $('newsNote').innerHTML='🟡 <b>큐레이션 모드</b> — 오프라인이거나 실시간 소스에 연결할 수 없어, 검증된 2026년 월별 뉴스를 표시합니다. (상대 시간은 현재 시각 기준 실시간 계산, 30초마다 갱신)';}
+}
+function refreshNews(manual){
+  renderNews();updateTicker();tickClock();
+  if(manual){const b=document.querySelector('.refresh-btn');const o=b.textContent;b.textContent='✓ 갱신됨';setTimeout(()=>b.textContent=o,1000);tryLiveFetch();}
+}
+renderNews();updateTicker();tickClock();setLive(false);tryLiveFetch();
+setInterval(tickClock,1000);
+setInterval(()=>{renderNews();},30000);      // 상대 시간 30초마다 갱신
+setInterval(updateTicker,4500);              // 속보 티커 회전
+setInterval(tryLiveFetch,90000);             // 실시간 재수집 90초
+
+/* ===================== Three.js 3D 배터리 표지 ===================== */
+(function init3D(){
+  const canvas=$('heroCanvas'); if(!canvas||typeof THREE==='undefined')return;
+  const scene=new THREE.Scene(); scene.fog=new THREE.Fog(0x0a0a15,8,30);
+  const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.1,100); camera.position.set(0,0,10);
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.setClearColor(0,0);
+  scene.add(new THREE.AmbientLight(0x4466aa,0.6));
+  const key=new THREE.DirectionalLight(0x6699ff,1.2);key.position.set(5,5,5);scene.add(key);
+  const rim=new THREE.DirectionalLight(0x00d4ff,0.8);rim.position.set(-5,-2,-5);scene.add(rim);
+  const fill=new THREE.PointLight(0xff6b6b,0.5,20);fill.position.set(0,3,3);scene.add(fill);
+  const g=new THREE.Group();scene.add(g);
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,3.5,64,4),new THREE.MeshStandardMaterial({color:0x1a1a2e,metalness:0.9,roughness:0.3,emissive:0x112244,emissiveIntensity:0.3})));
+  const capMat=new THREE.MeshStandardMaterial({color:0xcccccc,metalness:1,roughness:0.15,emissive:0x222244,emissiveIntensity:0.2});
+  const tc=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.55,0.35,32),capMat);tc.position.y=1.85;g.add(tc);
+  const pl=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.4,0.2,32),capMat);pl.position.y=2.1;g.add(pl);
+  const bc=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.55,0.35,32),capMat);bc.position.y=-1.85;g.add(bc);
+  for(let i=0;i<3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(1.22,0.04,16,64),new THREE.MeshStandardMaterial({color:0x00d4ff,emissive:0x00d4ff,emissiveIntensity:2,metalness:0.5,roughness:0.2}));ring.rotation.x=Math.PI/2;ring.position.y=0.8-i*0.8;g.add(ring);}
+  const core=new THREE.Mesh(new THREE.SphereGeometry(0.3,32,32),new THREE.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:0.9}));g.add(core);
+  const pc=200,pgeo=new THREE.BufferGeometry(),pos=new Float32Array(pc*3),pd=[];
+  for(let i=0;i<pc;i++){const r=2.5+Math.random()*3,a=Math.random()*Math.PI*2,y=(Math.random()-0.5)*6;pos[i*3]=Math.cos(a)*r;pos[i*3+1]=y;pos[i*3+2]=Math.sin(a)*r;pd.push({r,a,y,sp:0.005+Math.random()*0.01,ys:(Math.random()-0.5)*0.02});}
+  pgeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const particles=new THREE.Points(pgeo,new THREE.PointsMaterial({color:0x6699ff,size:0.08,transparent:true,opacity:0.7,blending:THREE.AdditiveBlending}));scene.add(particles);
+  const oGeo=new THREE.TorusGeometry(3,0.02,8,100);
+  const o1=new THREE.Mesh(oGeo,new THREE.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:0.5}));o1.rotation.x=Math.PI/3;scene.add(o1);
+  const o2=new THREE.Mesh(oGeo,new THREE.MeshBasicMaterial({color:0x00d4ff,transparent:true,opacity:0.5}));o2.rotation.x=-Math.PI/4;o2.rotation.y=Math.PI/5;scene.add(o2);
+  const sGeo=new THREE.BufferGeometry(),sc=500,spp=new Float32Array(sc*3);
+  for(let i=0;i<sc;i++){spp[i*3]=(Math.random()-0.5)*60;spp[i*3+1]=(Math.random()-0.5)*60;spp[i*3+2]=(Math.random()-0.5)*60-10;}
+  sGeo.setAttribute('position',new THREE.BufferAttribute(spp,3));
+  scene.add(new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xffffff,size:0.05,transparent:true,opacity:0.6})));
+  let mx=0,my=0;addEventListener('mousemove',e=>{mx=(e.clientX/innerWidth-0.5)*2;my=(e.clientY/innerHeight-0.5)*2});
+  let t=0;(function animate(){requestAnimationFrame(animate);t+=0.01;
+    g.rotation.y+=0.008;g.rotation.x=Math.sin(t*0.5)*0.1+my*0.2;g.position.y=Math.sin(t)*0.15;
+    camera.position.x+=(mx*1.5-camera.position.x)*0.05;camera.position.y+=(-my-camera.position.y)*0.05;camera.lookAt(0,0,0);
+    const p=1+Math.sin(t*3)*0.2;core.scale.set(p,p,p);core.material.opacity=0.6+Math.sin(t*3)*0.3;
+    const ap=particles.geometry.attributes.position.array;
+    for(let i=0;i<pc;i++){const q=pd[i];q.a+=q.sp;q.y+=q.ys;if(q.y>3||q.y<-3)q.ys*=-1;ap[i*3]=Math.cos(q.a)*q.r;ap[i*3+1]=q.y;ap[i*3+2]=Math.sin(q.a)*q.r;}
+    particles.geometry.attributes.position.needsUpdate=true;o1.rotation.z+=0.003;o2.rotation.z-=0.004;renderer.render(scene,camera);})();
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+
+/* ===================== SoC 시뮬레이터 (EKF + 정식 UKF) ===================== */
+const socChart=new Chart($('socChart').getContext('2d'),{type:'line',data:{labels:[],datasets:[
+  {label:'실제',data:[],borderColor:'#34d399',borderWidth:2,tension:.25,pointRadius:0},
+  {label:'EKF',data:[],borderColor:'#7cc4ff',borderWidth:1.8,tension:.25,pointRadius:0},
+  {label:'SPKF',data:[],borderColor:'#ffb86b',borderWidth:1.8,borderDash:[4,3],tension:.25,pointRadius:0},
+  {label:'측정',data:[],borderColor:'#ff6b8a',borderWidth:0,pointRadius:1.2,showLine:false}
+]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},
+  scales:{x:{ticks:{color:'#7a8aa3',maxTicksLimit:6,font:{size:10}},grid:{color:'rgba(255,255,255,.05)'}},
+    y:{min:0,max:1.05,ticks:{color:'#7a8aa3',font:{size:10},callback:v=>(v*100).toFixed(0)+'%'},grid:{color:'rgba(255,255,255,.05)'}}}}});
+
+const ocv=s=>3.2+0.85*s+0.15*Math.sin(3*s);
+const dOCV=s=>0.85+0.45*Math.cos(3*s);
+let _spare=null;
+function gauss(){ if(_spare!==null){const v=_spare;_spare=null;return v;}
+  let u=0,v=0; while(u===0)u=Math.random(); while(v===0)v=Math.random();
+  const r=Math.sqrt(-2*Math.log(u)),a=2*Math.PI*v;_spare=r*Math.sin(a);return r*Math.cos(a); }
+
+let sim={running:false,t:0,trueSoc:1,ekfSoc:.9,spkfSoc:.9,ekfP:.01,spkfP:.01,ekfErr:[],spkfErr:[],timer:null},frame=0;
+const upd=(id,v)=>$(id).textContent=v;
+
+function step(){
+  const I=parseFloat($('rCur').value),sigma=parseFloat($('rNoise').value),Q=Math.pow(10,parseFloat($('rQ').value)),dt=0.2,cap=7200;
+  const R=sigma*sigma+1e-9;
+  sim.t+=dt;
+  sim.trueSoc=Math.max(0,sim.trueSoc-I*dt/cap);
+  const z=ocv(sim.trueSoc)+gauss()*sigma;           // 가우시안 측정
+
+  // ===== EKF =====
+  sim.ekfSoc=Math.max(0,sim.ekfSoc-I*dt/cap); sim.ekfP+=Q;          // 예측 (F=1)
+  const H=dOCV(sim.ekfSoc), S=H*H*sim.ekfP+R, K=sim.ekfP*H/S;       // 야코비안·이득
+  sim.ekfSoc=Math.min(1,Math.max(0,sim.ekfSoc+K*(z-ocv(sim.ekfSoc))));
+  sim.ekfP=(1-K*H)*sim.ekfP;
+
+  // ===== SPKF: 정식 스케일드 무향변환 (n=1, α=1,β=2,κ=2 → λ=2) =====
+  const n=1,al=1,be=2,ka=3-n,lam=al*al*(n+ka)-n,c=n+lam,gam=Math.sqrt(c);
+  const Wm0=lam/c,Wmi=1/(2*c),Wc0=Wm0+(1-al*al+be),Wci=Wmi;
+  let sq=Math.sqrt(Math.max(sim.spkfP,1e-12));
+  let Xp=[sim.spkfSoc,sim.spkfSoc+gam*sq,sim.spkfSoc-gam*sq].map(s=>Math.max(0,s-I*dt/cap)); // 예측
+  let xm=Wm0*Xp[0]+Wmi*(Xp[1]+Xp[2]);
+  let Pp=Wc0*(Xp[0]-xm)**2+Wci*((Xp[1]-xm)**2+(Xp[2]-xm)**2)+Q;
+  let sq2=Math.sqrt(Math.max(Pp,1e-12));
+  let Xr=[xm,xm+gam*sq2,xm-gam*sq2], Z=Xr.map(ocv);               // 측정 시그마 재생성
+  let zm=Wm0*Z[0]+Wmi*(Z[1]+Z[2]);
+  let Pzz=Wc0*(Z[0]-zm)**2+Wci*((Z[1]-zm)**2+(Z[2]-zm)**2)+R;
+  let Pxz=Wc0*(Xr[0]-xm)*(Z[0]-zm)+Wci*((Xr[1]-xm)*(Z[1]-zm)+(Xr[2]-xm)*(Z[2]-zm));
+  let Kg=Pxz/Pzz;
+  sim.spkfSoc=Math.min(1,Math.max(0,xm+Kg*(z-zm)));
+  sim.spkfP=Math.max(1e-12,Pp-Kg*Pzz*Kg);
+
+  // RMSE (EKF·SPKF 각각)
+  sim.ekfErr.push((sim.ekfSoc-sim.trueSoc)**2); if(sim.ekfErr.length>300)sim.ekfErr.shift();
+  sim.spkfErr.push((sim.spkfSoc-sim.trueSoc)**2); if(sim.spkfErr.length>300)sim.spkfErr.shift();
+  const rmE=Math.sqrt(sim.ekfErr.reduce((a,b)=>a+b,0)/sim.ekfErr.length);
+  const rmS=Math.sqrt(sim.spkfErr.reduce((a,b)=>a+b,0)/sim.spkfErr.length);
+
+  const L=socChart.data.labels;L.push(sim.t.toFixed(1));
+  socChart.data.datasets[0].data.push(sim.trueSoc);
+  socChart.data.datasets[1].data.push(sim.ekfSoc);
+  socChart.data.datasets[2].data.push(sim.spkfSoc);
+  socChart.data.datasets[3].data.push(Math.min(1.05,Math.max(0,(z-3.2)/0.85)));
+  if(L.length>120){L.shift();socChart.data.datasets.forEach(d=>d.data.shift())}
+  frame++;if(frame%2===0)socChart.update('none');
+  upd('mTrue',(sim.trueSoc*100).toFixed(1)+'%');upd('mEKF',(sim.ekfSoc*100).toFixed(1)+'%');
+  upd('mSPKF',(sim.spkfSoc*100).toFixed(1)+'%');upd('mRMSEe',(rmE*100).toFixed(2)+'%');
+  upd('mRMSEs',(rmS*100).toFixed(2)+'%');upd('mTime',sim.t.toFixed(1)+'s');
+  if(sim.trueSoc<=0)stopSim();
+}
+function startSim(){if(sim.running)return;sim.running=true;$('btnRun').textContent='⏸ 일시정지';sim.timer=setInterval(step,120/parseFloat($('rSpeed').value))}
+function stopSim(){sim.running=false;clearInterval(sim.timer);$('btnRun').textContent='▶ 실행'}
+$('btnRun').onclick=()=>sim.running?stopSim():startSim();
+$('btnReset').onclick=()=>{stopSim();
+  const initFrac=parseFloat($('rInit').value)/100, P0=Math.max(1e-3,initFrac*initFrac);
+  sim={running:false,t:0,trueSoc:1,ekfSoc:1-initFrac,spkfSoc:1-initFrac,ekfP:P0,spkfP:P0,ekfErr:[],spkfErr:[],timer:null};
+  socChart.data.labels=[];socChart.data.datasets.forEach(d=>d.data=[]);socChart.update();
+  upd('mTrue','100.0%');upd('mEKF',((1-initFrac)*100).toFixed(1)+'%');upd('mSPKF',((1-initFrac)*100).toFixed(1)+'%');
+  upd('mRMSEe','0.00%');upd('mRMSEs','0.00%');upd('mTime','0.0s')};
+['rCur','rNoise','rQ','rInit','rSpeed'].forEach(id=>{$(id).oninput=e=>{const v=e.target.value;
+  if(id==='rCur')upd('vCur',parseFloat(v).toFixed(1)+' A');
+  if(id==='rNoise')upd('vNoise',parseFloat(v).toFixed(3));
+  if(id==='rQ')upd('vQ',Math.pow(10,parseFloat(v)).toExponential(0));
+  if(id==='rInit')upd('vInit',v+'%');
+  if(id==='rSpeed'){upd('vSpeed',v+'x');if(sim.running){stopSim();startSim()}}}});
+document.querySelectorAll('.sim-tab').forEach(tb=>tb.onclick=()=>{
+  document.querySelectorAll('.sim-tab').forEach(x=>x.classList.remove('active'));tb.classList.add('active');
+  const m=tb.dataset.mode;
+  if(m==='pulse'){$('rCur').value=6;$('rNoise').value=0.05;$('rInit').value=10;}
+  else if(m==='compare'){$('rCur').value=2;$('rNoise').value=0.06;$('rInit').value=25;}
+  else{$('rCur').value=2;$('rNoise').value=0.03;$('rInit').value=10;}
+  ['rCur','rNoise','rInit'].forEach(id=>$(id).dispatchEvent(new Event('input')));$('btnReset').click();});
+$('btnReset').click();
+
+/* ===== KaTeX (검증 + SOx 섹션) ===== */
+function renderKatex(){if(typeof renderMathInElement==='undefined'){setTimeout(renderKatex,120);return}
+  const opt={delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false};
+  ['validation','sox'].forEach(id=>{const el=$(id);if(el)renderMathInElement(el,opt)});}
+window.addEventListener('load',renderKatex);
+
+/* ===== 알고리즘 지형도 탭 ===== */
+document.querySelectorAll('.algo-tab').forEach(tb=>tb.onclick=()=>{
+  const a=tb.dataset.algo;
+  document.querySelectorAll('.algo-tab').forEach(x=>x.classList.toggle('active',x===tb));
+  document.querySelectorAll('.algo-panel').forEach(p=>p.classList.toggle('active',p.dataset.algo===a));
+});
+
+/* ===== 퀴즈 ===== */
+const quizQs=[
+ {q:"SOC(State of Charge)의 의미는?",o:["충전 상태","건강 상태","출력 상태","임피던스"],a:0,exp:"SOC는 배터리에 남은 전기량을 퍼센트로 표현한 기본 지표입니다."},
+ {q:"EKF가 'Extended'인 이유는?",o:["계산량이 많아서","비선형 시스템으로 확장","외부 데이터 추가","다중 셀 적용"],a:1,exp:"선형 KF를 비선형 시스템에 적용하기 위해 야코비안(1차 테일러) 선형화를 사용합니다."},
+ {q:"SPKF가 EKF보다 유리한 핵심 이유는?",o:["메모리가 적어서","야코비안 없이 곡률 반영","항상 더 빠름","선형 전용"],a:1,exp:"시그마 포인트를 비선형 함수에 직접 통과시켜 선형화 오차 없이 평균·공분산을 복원합니다."},
+ {q:"RUL 예측에서 EOL(수명 종료) 기준은?",o:["SOC 50%","SOH 80%","SOC 20%","SOH 50%"],a:1,exp:"보통 SOH가 정격 용량의 80%로 떨어지는 시점을 EOL로 정의합니다."},
+ {q:"OCV(개방회로전압)란?",o:["최대 충전 전압","무부하 단자전압","내부저항","평균 방전 전압"],a:1,exp:"전류가 흐르지 않을 때의 단자전압으로, SoC와 고유하게 대응되어 추정에 활용됩니다."},
+ {q:"NIS 일관성 검정이 따르는 분포는?",o:["정규분포","카이제곱 분포","균등분포","지수분포"],a:1,exp:"정규화 혁신 제곱(NIS)은 자유도 n의 카이제곱 분포를 따라야 필터가 일관적입니다."},
+ {q:"잔차(혁신)가 백색잡음이어야 하는 이유는?",o:["계산 편의","모델이 충분함을 의미","속도 향상","전력 절감"],a:1,exp:"잔차에 자기상관(패턴)이 남으면 모델이 측정 구조를 다 설명하지 못한다는 신호입니다."},
+ {q:"프로세스 잡음 Q를 키우면?",o:["모델을 더 신뢰","측정을 더 신뢰","변화 없음","발산"],a:1,exp:"Q↑는 모델 불확실성을 키워 필터가 측정을 더 신뢰하므로 반응이 빨라지나 잡음에 민감해집니다."},
+ {q:"본 시뮬레이터가 채택한 등가회로 모델은?",o:["Rint","1RC(테브닌)","P2D","SPMe"],a:1,exp:"실시간성과 정확도의 균형이 좋은 1RC(테브닌) 모델을 사용합니다."},
+ {q:"전고체 배터리(SSB)의 핵심 장점은?",o:["가격 저렴","고체전해질로 화재 위험↓","출력 낮음","수명 짧음"],a:1,exp:"액체 전해질이 없어 화재 위험이 낮고 에너지밀도를 높일 수 있습니다."}
+];
+let quizDone=new Set(), quizScore=0;
+function renderQuiz(){
+  $('quizTotal').textContent=quizQs.length;
+  $('quizArea').innerHTML=quizQs.map((q,i)=>`
+    <div class="quiz-card">
+      <div class="quiz-q"><span class="quiz-num">${i+1}</span><span>${q.q}</span></div>
+      <div class="quiz-opts">${q.o.map((o,j)=>`<button class="quiz-opt" onclick="checkQuiz(${i},${j},this)">${o}</button>`).join('')}</div>
+      <div id="qexp${i}"></div>
+    </div>`).join('');
+}
+function checkQuiz(i,j,el){
+  if(quizDone.has(i))return; quizDone.add(i);
+  const correct=quizQs[i].a===j, opts=el.parentElement.querySelectorAll('.quiz-opt');
+  opts.forEach((b,k)=>{b.disabled=true;if(k===quizQs[i].a)b.classList.add('correct')});
+  if(!correct)el.classList.add('wrong'); else quizScore++;
+  $('quizScore').textContent=quizScore;
+  $('qexp'+i).innerHTML=`<div class="quiz-exp ${correct?'ok':'ng'}">${correct?'✓ 정답!':'✗ 오답'} — ${quizQs[i].exp}</div>`;
+}
+renderQuiz();
+
+/* ===== 메모 ===== */
+const KEY='battery_memo_v3';
+try{$('memo').value=localStorage.getItem(KEY)||''}catch(e){}
+$('memo').oninput=e=>{try{localStorage.setItem(KEY,e.target.value)}catch(_){}};
+function saveMemo(ev){try{localStorage.setItem(KEY,$('memo').value)}catch(_){}
+  const b=ev.target,o=b.textContent;b.textContent='✓ 저장됨';setTimeout(()=>b.textContent=o,1200)}
+function clearMemo(){if(confirm('메모를 지울까요?')){$('memo').value='';try{localStorage.removeItem(KEY)}catch(_){}}}
+</script>
+</body>
+</html>
